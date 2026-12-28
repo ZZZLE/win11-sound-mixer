@@ -13,16 +13,24 @@ fn engine<'a>(app: &'a AppHandle) -> &'a EngineHandle {
     app.state::<EngineHandle>().inner()
 }
 
+fn excluded_infos(excluded_apps: &[String]) -> Vec<ExcludedAppInfo> {
+    excluded_apps
+        .iter()
+        .map(|exe| ExcludedAppInfo {
+            exe: exe.clone(),
+            display_name: crate::naming::display_name(exe),
+            category: crate::naming::category(exe),
+        })
+        .collect()
+}
+
 #[tauri::command]
 pub fn get_state(
     app: AppHandle,
     store: tauri::State<'_, Arc<Store>>,
 ) -> Result<AppStateOut, String> {
     let handle = app.state::<EngineHandle>();
-    let sh = handle
-        .shared
-        .lock()
-        .map_err(|_| "engine lock poisoned".to_string())?;
+    let sh = handle.shared.lock().unwrap_or_else(|e| e.into_inner());
     let cfg = store.get();
     Ok(AppStateOut {
         devices: sh.devices.clone(),
@@ -39,6 +47,8 @@ pub fn get_state(
         focus_active: sh.focus_active,
         ducking_active: sh.ducking_active,
         shortcuts: cfg.shortcuts.clone(),
+        quick_switch: cfg.quick_switch.clone(),
+        excluded_apps: excluded_infos(&cfg.excluded_apps),
     })
 }
 
@@ -205,6 +215,45 @@ pub fn save_shortcuts(
 }
 
 #[tauri::command]
+pub fn save_quick_switch(
+    app: AppHandle,
+    store: tauri::State<'_, Arc<Store>>,
+    quick_switch: QuickSwitchDevices,
+) -> Result<QuickSwitchDevices, String> {
+    store.update(|cfg| cfg.quick_switch = quick_switch.clone());
+    let saved = store.get().quick_switch;
+    let _ = app.emit("quick-switch", json!({ "quick_switch": saved }));
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn save_excluded_apps(
+    app: AppHandle,
+    store: tauri::State<'_, Arc<Store>>,
+    excluded_apps: Vec<String>,
+) -> Result<Vec<ExcludedAppInfo>, String> {
+    let mut cleaned: Vec<String> = Vec::new();
+    for raw in excluded_apps {
+        let exe = raw.trim().to_lowercase();
+        if !exe.is_empty() && !cleaned.contains(&exe) {
+            cleaned.push(exe);
+        }
+    }
+    store.update(|cfg| cfg.excluded_apps = cleaned.clone());
+    let infos = excluded_infos(&cleaned);
+    let _ = app.emit("excluded-apps", json!({ "excluded_apps": infos }));
+    engine(&app).send(EngineMsg::Refresh);
+    Ok(infos)
+}
+
+#[tauri::command]
+pub fn get_excluded_apps(
+    store: tauri::State<'_, Arc<Store>>,
+) -> Vec<ExcludedAppInfo> {
+    excluded_infos(&store.get().excluded_apps)
+}
+
+#[tauri::command]
 pub fn get_memory(store: tauri::State<'_, Arc<Store>>) -> BTreeMap<String, BTreeMap<String, f32>> {
     store.get().memory
 }
@@ -243,9 +292,6 @@ pub fn open_main_mixer(app: AppHandle) {
 
 #[tauri::command]
 pub fn open_quick_mixer(app: AppHandle) {
-    app.state::<crate::UiFlags>()
-        .quick_pinned
-        .store(true, Ordering::Relaxed);
     crate::tray::show_quick(&app);
 }
 
@@ -254,6 +300,38 @@ pub fn hide_quick_mixer(app: AppHandle) {
     if let Some(w) = app.get_webview_window("quick") {
         let _ = w.hide();
     }
+}
+
+#[tauri::command]
+pub fn resize_quick_mixer(app: AppHandle, height: f64) -> Result<(), String> {
+    let Some(window) = app.get_webview_window("quick") else {
+        return Ok(());
+    };
+    let target_height = height.clamp(180.0, 620.0);
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let inner = window.inner_size().map_err(|e| e.to_string())?;
+    let current_height = inner.height as f64 / scale;
+    if (current_height - target_height).abs() < 1.0 {
+        return Ok(());
+    }
+    let width_logical = inner.width as f64 / scale;
+    let outer_before = window.outer_size().ok();
+    let pos_before = window.outer_position().ok();
+    window
+        .set_size(tauri::LogicalSize::new(width_logical, target_height))
+        .map_err(|e| e.to_string())?;
+    // Keep the bottom edge anchored (the mini panel sits above the taskbar).
+    if let (Some(outer), Some(pos)) = (outer_before, pos_before) {
+        let new_height_physical = (target_height * scale).round() as i32;
+        let delta = outer.height as i32 - new_height_physical;
+        if delta != 0 {
+            let _ = window.set_position(tauri::PhysicalPosition::new(
+                pos.x,
+                pos.y + delta,
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -299,4 +377,3 @@ pub fn toggle_maximize_window(app: AppHandle, label: String) {
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
-

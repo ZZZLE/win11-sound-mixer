@@ -63,7 +63,7 @@ export function DevicesPage() {
           </div>
           {apps.length === 0 && (
             <div className="rounded-xl border border-dashed border-border bg-card px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-              No apps running. Start an app to route it.
+              {t("No apps running. Start an app to route it.")}
             </div>
           )}
           <div className="space-y-1.5">
@@ -111,7 +111,7 @@ export function DevicesPage() {
           </div>
           {devices.length === 0 && (
             <div className="rounded-xl border border-dashed border-border bg-card px-4 py-8 text-center text-[12.5px] text-muted-foreground">
-              No output devices available.
+              {t("No output devices available.")}
             </div>
           )}
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
@@ -149,7 +149,7 @@ export function DevicesPage() {
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground leading-tight">
                         <span className="truncate">{d.description}</span>
                         <span className="opacity-60">·</span>
-                        <span className="capitalize">{d.state}</span>
+                        <span>{t(d.state)}</span>
                       </div>
                     </div>
                   </div>

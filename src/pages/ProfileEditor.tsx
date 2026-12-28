@@ -80,14 +80,14 @@ export function ProfileEditor({
       <DialogContent className="max-w-xl">
         <DialogTitle>{t("Edit profile")}</DialogTitle>
         <DialogDescription>
-          When you apply this profile, Mixero restores everything below.
+          {t("When you apply this profile, Mixero restores everything below.")}
         </DialogDescription>
 
         <div className="mt-4 space-y-5">
           <div className="grid grid-cols-[1fr_auto] gap-3">
             <div>
               <label className="mb-1 block text-[12px] text-muted-foreground">
-                Name
+                {t("Name")}
               </label>
               <Input
                 value={draft.name}
@@ -96,7 +96,7 @@ export function ProfileEditor({
             </div>
             <div>
               <label className="mb-1 block text-[12px] text-muted-foreground">
-                Icon
+                {t("Icon")}
               </label>
               <div className="flex items-center gap-1">
                 {EMOJIS.slice(0, 5).map((e) => (
@@ -128,7 +128,7 @@ export function ProfileEditor({
                 className="h-8 text-[12px]"
                 onClick={() => setDevice(null)}
               >
-                System default
+                {t("System default")}
               </Button>
               <DevicePicker
                 compact
@@ -146,7 +146,7 @@ export function ProfileEditor({
               <div>
                 <div className="text-[13px] font-medium">{t("Master volume")}</div>
                 <div className="text-[11px] text-muted-foreground">
-                  Set the master output when this profile activates
+                  {t("Set the master output when this profile activates")}
                 </div>
               </div>
               <Switch
@@ -172,11 +172,11 @@ export function ProfileEditor({
 
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-muted-foreground">
-              Applications
+              {t("Applications")}
             </label>
             {available.length === 0 && (
               <div className="rounded-xl border border-dashed border-border px-4 py-5 text-center text-[12px] text-muted-foreground">
-                Start some apps and they will appear here.
+                {t("Start some apps and they will appear here.")}
               </div>
             )}
             <div className="space-y-1.5">
@@ -215,7 +215,7 @@ export function ProfileEditor({
                         />
                       ) : (
                         <div className="text-[11px] text-muted-foreground/70">
-                          Not included in this profile
+                          {t("Not included in this profile")}
                         </div>
                       )}
                     </div>
@@ -245,14 +245,14 @@ export function ProfileEditor({
 
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             size="sm"
             onClick={() => onSave({ ...draft, name: draft.name.trim() || t("My mix") })}
           >
             <Plus className="h-3.5 w-3.5" />
-            Save profile
+            {t("Save profile")}
           </Button>
         </div>
       </DialogContent>

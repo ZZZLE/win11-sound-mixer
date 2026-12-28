@@ -1,6 +1,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/useI18n";
 import {
   Tooltip,
   TooltipContent,
@@ -15,6 +16,8 @@ interface MuteButtonProps {
 }
 
 export function MuteButton({ muted, onToggle, size = "md", className }: MuteButtonProps) {
+  const { t } = useI18n();
+  const label = muted ? t("Unmute") : t("Mute");
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -25,7 +28,7 @@ export function MuteButton({ muted, onToggle, size = "md", className }: MuteButt
             e.stopPropagation();
             onToggle();
           }}
-          aria-label={muted ? "Unmute" : "Mute"}
+          aria-label={label}
           className={cn(
             "shrink-0 text-muted-foreground hover:text-foreground",
             muted &&
@@ -40,7 +43,7 @@ export function MuteButton({ muted, onToggle, size = "md", className }: MuteButt
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{muted ? "Unmute" : "Mute"}</TooltipContent>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
 }

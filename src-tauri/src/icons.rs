@@ -12,12 +12,61 @@ use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::Foundation::STILL_ACTIVE;
+use windows::Win32::System::Threading::GetExitCodeProcess;
 use windows::Win32::UI::WindowsAndMessaging::{
     DestroyIcon, GetIconInfo, PrivateExtractIconsW, HICON, ICONINFO,
 };
 
 /// In-process memo of exe path lookups.
 static EXE_PATH_CACHE: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+
+/// Checks whether a process with the given PID still exists. Used to drop
+/// stale audio sessions. Falls back to a Toolhelp snapshot when OpenProcess is
+/// denied for protected processes.
+pub fn process_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    unsafe {
+        if let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            // A terminated process can still be opened by PID while another
+            // handle keeps its kernel object alive (common with games and
+            // anti-cheat services), so check its exit code rather than merely
+            // relying on OpenProcess succeeding.
+            let mut exit_code = 0u32;
+            let ok = GetExitCodeProcess(handle, &mut exit_code).is_ok();
+            let _ = windows::Win32::Foundation::CloseHandle(handle);
+            if ok {
+                return exit_code == STILL_ACTIVE.0 as u32;
+            }
+        }
+        use windows::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        };
+        let mut found = false;
+        if let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            let mut pe = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            if Process32FirstW(snap, &mut pe).is_ok() {
+                loop {
+                    if pe.th32ProcessID == pid {
+                        found = true;
+                        break;
+                    }
+                    if Process32NextW(snap, &mut pe).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = windows::Win32::Foundation::CloseHandle(snap);
+        }
+        found
+    }
+}
 
 pub fn exe_path_for_pid(pid: u32) -> Option<String> {
     if pid == 0 {
@@ -282,4 +331,3 @@ fn to_data_url(png: &[u8]) -> String {
         base64::engine::general_purpose::STANDARD.encode(png)
     )
 }
-

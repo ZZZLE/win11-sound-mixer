@@ -124,7 +124,7 @@ export function RuleBuilder({
               </Button>
             ) : (
               <span className="text-[11.5px] text-muted-foreground">
-                System default
+                {t("System default")}
               </span>
             )}
           </div>
@@ -156,14 +156,14 @@ return (
       <DialogContent className="max-w-xl">
         <DialogTitle>{t("Automation rule")}</DialogTitle>
         <DialogDescription>
-          Mixero performs these actions automatically — no buttons needed.
+          {t("Mixero performs these actions automatically — no buttons needed.")}
         </DialogDescription>
 
         <div className="mt-4 space-y-4">
           {/* WHEN */}
           <div className="rounded-xl border border-border/70 bg-elevated/30 p-3">
             <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-              When
+              {t("When")}
             </span>
             <div className="mt-1.5 flex items-center gap-2">
               <MenuSelect
@@ -205,12 +205,12 @@ return (
           {/* DO */}
           <div className="rounded-xl border border-border/70 bg-elevated/30 p-3">
             <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Do
+              {t("Do")}
             </span>
             <div className="mt-1.5 space-y-2">
               {draft.actions.length === 0 && (
                 <div className="rounded-lg border border-dashed border-border/70 px-3 py-3 text-center text-[12px] text-muted-foreground">
-                  Add an action below.
+                  {t("Add an action below.")}
                 </div>
               )}
               {draft.actions.map((a, i) => (
@@ -259,7 +259,7 @@ return (
 
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             size="sm"
@@ -267,7 +267,7 @@ return (
             onClick={() => onSave(draft)}
           >
             <Workflow className="h-3.5 w-3.5" />
-            Save rule
+            {t("Save rule")}
           </Button>
         </div>
       </DialogContent>

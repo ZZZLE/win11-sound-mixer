@@ -34,6 +34,8 @@ export interface MasterState {
 export interface Settings {
   theme: "dark" | "light" | "system";
   sort: SortMode;
+  sort_dir: SortDir;
+  custom_order: string[];
   per_device_memory: boolean;
   launch_on_startup: boolean;
   grid_view: boolean;
@@ -43,7 +45,10 @@ export type SortMode =
   | "currently-playing"
   | "name"
   | "volume"
-  | "recently-active";
+  | "recently-active"
+  | "custom";
+
+export type SortDir = "asc" | "desc";
 
 export interface DuckingConfig {
   enabled: boolean;
@@ -104,6 +109,17 @@ export interface ShortcutBinding {
   enabled: boolean;
 }
 
+export interface QuickSwitchDevices {
+  device_a: string | null;
+  device_b: string | null;
+}
+
+export interface ExcludedAppInfo {
+  exe: string;
+  display_name: string;
+  category: string;
+}
+
 export interface AppState {
   devices: DeviceInfo[];
   default_device_id: string | null;
@@ -119,4 +135,6 @@ export interface AppState {
   focus_active: boolean;
   ducking_active: boolean;
   shortcuts: ShortcutBinding[];
+  quick_switch: QuickSwitchDevices;
+  excluded_apps: ExcludedAppInfo[];
 }

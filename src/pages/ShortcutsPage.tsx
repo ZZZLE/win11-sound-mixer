@@ -264,7 +264,7 @@ export function ShortcutsPage() {
                       className="flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-[12px] font-medium text-primary animate-pulse"
                       title={t("Click to cancel")}
                     >
-                      Press a shortcut…
+                      {t("Press keys…")}
                     </button>
                   ) : (
                     <button

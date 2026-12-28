@@ -94,6 +94,7 @@
 /* ---- window drag regions ---- */
 [data-tauri-drag-region] {
   app-region: drag;
+  -webkit-app-region: drag;
 }
 
 /* ---- volume slider (Radix) ---- */
@@ -109,7 +110,7 @@
 }
 .vol-slider-track {
   position: relative;
-  height: 4px;
+  height: 6px;
   width: 100%;
   border-radius: 999px;
   background: hsl(var(--secondary));
@@ -123,6 +124,39 @@
   border-radius: 999px;
   background: hsl(var(--primary));
   transition: width 90ms ease-out;
+}
+.vol-slider-peak {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    hsl(168 85% 58% / 0.75) 0%,
+    hsl(162 90% 68%) 55%,
+    hsl(152 100% 86%) 100%
+  );
+  opacity: 0;
+  transition:
+    width 55ms linear,
+    opacity 100ms ease;
+}
+.vol-slider[data-playing] .vol-slider-peak {
+  opacity: 1;
+}
+.vol-slider[data-playing] .vol-slider-track {
+  box-shadow: 0 0 4px hsl(165 90% 65% / 0.22);
+}
+.vol-slider[data-playing] .vol-slider-thumb {
+  box-shadow:
+    0 0 0 1.5px hsl(165 90% 70% / 0.45),
+    0 0 6px hsl(165 100% 62% / 0.45),
+    0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.vol-slider[data-muted] .vol-slider-peak {
+  opacity: 0;
 }
 .vol-slider[data-dragging] .vol-slider-range {
   transition: none;
@@ -149,6 +183,91 @@
 }
 .vol-slider[data-muted] .vol-slider-range {
   background: hsl(var(--muted-foreground) / 0.5);
+}
+
+/* ---- mini panel header buttons ---- */
+.mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 0.625rem;
+  border: 1px solid hsl(var(--border) / 0.9);
+  background: hsl(var(--elevated));
+  color: hsl(var(--muted-foreground));
+  box-shadow: 0 1px 2px hsl(0 0% 0% / 0.2);
+  cursor: pointer;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    background-color 180ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.mini-btn > svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.mini-btn:hover {
+  border-color: hsl(var(--primary) / 0.55);
+  background: hsl(var(--primary) / 0.12);
+  color: hsl(var(--foreground));
+}
+.mini-btn:active {
+  background: hsl(var(--primary) / 0.22);
+  color: hsl(var(--foreground));
+}
+.mini-btn:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary) / 0.75);
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.85);
+}
+.mini-btn[data-active="true"] {
+  border-color: hsl(var(--primary) / 0.55);
+  background: hsl(var(--primary) / 0.16);
+  color: hsl(var(--primary));
+}
+.mini-btn[data-active="true"]:hover {
+  background: hsl(var(--primary) / 0.28);
+  color: hsl(var(--primary));
+}
+.mini-btn[data-danger="true"]:hover {
+  border-color: hsl(var(--destructive) / 0.6);
+  background: hsl(var(--destructive) / 0.16);
+  color: hsl(var(--destructive));
+}
+/* Quick-switch button uses the same idle button style as its neighbours,
+   but turns soft green on hover/active. */
+.mini-btn-swap:hover {
+  border-color: hsl(152 60% 42% / 0.55);
+  background: hsl(152 65% 45% / 0.14);
+  color: hsl(152 68% 30%);
+}
+.mini-btn-swap:active {
+  border-color: hsl(152 60% 40% / 0.65);
+  background: hsl(152 65% 45% / 0.24);
+  color: hsl(152 72% 26%);
+}
+.mini-btn-swap:focus-visible {
+  border-color: hsl(152 60% 42% / 0.75);
+  box-shadow: 0 0 0 2px hsl(152 65% 45% / 0.42);
+}
+.dark .mini-btn-swap:hover {
+  border-color: hsl(152 62% 54% / 0.55);
+  background: hsl(152 65% 50% / 0.16);
+  color: hsl(152 72% 68%);
+}
+.dark .mini-btn-swap:active {
+  border-color: hsl(152 62% 54% / 0.65);
+  background: hsl(152 65% 50% / 0.26);
+  color: hsl(152 76% 76%);
+}
+.dark .mini-btn-swap:focus-visible {
+  border-color: hsl(152 62% 54% / 0.75);
+  box-shadow: 0 0 0 2px hsl(152 65% 50% / 0.45);
 }
 
 /* ---- audio activity bars ---- */

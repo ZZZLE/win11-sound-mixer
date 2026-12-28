@@ -94,7 +94,10 @@ pub fn show_quick(app: &AppHandle) {
 
     if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
-        let size = window.outer_size().unwrap_or(tauri::PhysicalSize::new((372.0 * scale) as u32, (430.0 * scale) as u32));
+        let size = window.outer_size().unwrap_or(tauri::PhysicalSize::new(
+            (372.0 * scale) as u32,
+            (620.0 * scale) as u32,
+        ));
         let msize = monitor.size();
         let mpos = monitor.position();
         let taskbar = 48.0 * scale;

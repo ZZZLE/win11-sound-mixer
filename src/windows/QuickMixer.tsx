@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/useI18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   ChevronRight,
@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "@/lib/ipc";
-import { useStore } from "@/lib/store";
+import { useStore, visibleApps } from "@/lib/store";
 import type { AppInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AppIcon } from "@/components/AppIcon";
@@ -17,30 +17,40 @@ import { MuteButton } from "@/components/MuteButton";
 import { VolumeSlider } from "@/components/ui/slider";
 import { VolumeLevelIcon } from "@/components/VolumeLevelIcon";
 import { DevicePicker } from "@/components/DevicePicker";
+import { QuickSwitchButton } from "@/components/QuickSwitchButton";
+import { useAppContextMenu } from "@/components/AppContextMenu";
+import { MiniTooltip } from "@/components/MiniTooltip";
 
 function IconBtn({
   label,
+  hint,
   onClick,
   active,
+  danger,
+  className,
   children,
 }: {
   label: string;
+  hint?: string;
   onClick: () => void;
   active?: boolean;
+  danger?: boolean;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <button
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        "flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-        active && "text-primary hover:text-primary",
-      )}
-    >
-      {children}
-    </button>
+    <MiniTooltip label={label} hint={hint}>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={onClick}
+        data-active={active ? "true" : undefined}
+        data-danger={danger ? "true" : undefined}
+        className={cn("mini-btn", className)}
+      >
+        {children}
+      </button>
+    </MiniTooltip>
   );
 }
 
@@ -51,9 +61,15 @@ function QuickRow({ app }: { app: AppInfo }) {
   const toggleAppMute = useStore((s) => s.toggleAppMute);
   const setAppDevice = useStore((s) => s.setAppDevice);
   const icon = icons[app.id] ?? app.icon;
+  const level = useStore((s) => s.levels[app.id] ?? app.peak);
+  const { onContextMenu, menu } = useAppContextMenu(app);
 
   return (
-    <div className="group flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent/40">
+    <div
+      onContextMenu={onContextMenu}
+      className="group flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent/40"
+    >
+      {menu}
       <AppIcon
         appId={app.id}
         name={app.display_name}
@@ -83,6 +99,7 @@ function QuickRow({ app }: { app: AppInfo }) {
           max={100}
           step={1}
           muted={app.mute}
+          peak={level}
           onValueChange={(v) => setAppVolume(app.id, v[0])}
         />
       </div>
@@ -108,12 +125,27 @@ export function QuickMixer() {
   const { t } = useI18n();
   const init = useStore((s) => s.init);
   const apps = useStore((s) => s.apps);
+  const sort = useStore((s) => s.settings.sort);
+  const sortDir = useStore((s) => s.settings.sort_dir ?? "desc");
+  const customOrder = useStore((s) => s.settings.custom_order ?? []);
+  const playingIdsKey = useStore((s) =>
+    Object.keys(s.levels)
+      .filter((k) => k !== "__master" && s.levels[k] > 0.004)
+      .sort()
+      .join("|"),
+  );
   const master = useStore((s) => s.master);
   const setMasterVolume = useStore((s) => s.setMasterVolume);
   const toggleMasterMute = useStore((s) => s.toggleMasterMute);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
   const setDefaultDevice = useStore((s) => s.setDefaultDevice);
+  const masterPeak = useStore((s) => s.levels["__master"] ?? 0);
   const [pinned, setPinned] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const masterRef = useRef<HTMLElement>(null);
+  const listContentRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLElement>(null);
+  const lastHeightRef = useRef(0);
 
   useEffect(() => {
     void init();
@@ -127,6 +159,43 @@ export function QuickMixer() {
     return () => window.removeEventListener("keydown", un);
   }, []);
 
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      const header = headerRef.current;
+      const master = masterRef.current;
+      const content = listContentRef.current;
+      const footer = footerRef.current;
+      if (!header || !master || !content || !footer) return;
+      const listWrap = content.parentElement;
+      const style = listWrap ? window.getComputedStyle(listWrap) : null;
+      const pad = style
+        ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom)
+        : 12;
+      const chrome =
+        header.offsetHeight + master.offsetHeight + footer.offsetHeight;
+      const desired = Math.ceil(chrome + content.offsetHeight + pad);
+      const height = Math.max(180, Math.min(620, desired));
+      if (Math.abs(height - lastHeightRef.current) >= 1) {
+        lastHeightRef.current = height;
+        void api.resizeQuickMixer(height);
+      }
+    };
+    const schedule = () => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(measure);
+    };
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    if (listContentRef.current) observer.observe(listContentRef.current);
+    window.addEventListener("resize", schedule);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", schedule);
+      window.cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const togglePin = () => {
     const next = !pinned;
     setPinned(next);
@@ -134,43 +203,65 @@ export function QuickMixer() {
     void getCurrentWindow().setAlwaysOnTop(next);
   };
 
-  const rows = [...apps]
-    .sort((a, b) =>
-      a.display_name.toLowerCase().localeCompare(b.display_name.toLowerCase()),
-    )
-    .slice(0, 8);
+  const playingIds = playingIdsKey ? playingIdsKey.split("|") : [];
+  const rows = visibleApps(
+    apps,
+    "",
+    sort,
+    sortDir,
+    customOrder,
+    playingIds,
+  );
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-background text-foreground select-none">
       <header
-        data-tauri-drag-region
-        className="flex h-9 shrink-0 items-center gap-2 border-b border-border/70 px-3"
+        ref={headerRef}
+        className="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-3"
       >
-        <img
-          src="/app-icon.png"
-          alt={t("Mixero")}
-          className="h-4 w-4 rounded-[3px] object-contain select-none pointer-events-none"
-        />
-        <span className="text-[13px] font-semibold tracking-tight">{t("Mixero")}</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div
+          data-tauri-drag-region
+          className="flex h-full min-w-0 flex-1 items-center gap-2"
+        >
+          <img
+            src="/app-icon.png"
+            alt={t("Mixero")}
+            className="h-4 w-4 rounded-[3px] object-contain select-none pointer-events-none"
+          />
+          <span className="truncate text-[14px] font-semibold tracking-tight">
+            {t("Mixero Mini")}
+          </span>
+        </div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <QuickSwitchButton />
           <IconBtn
             label={pinned ? t("Unpin") : t("Keep on top")}
+            hint={
+              pinned
+                ? t("Let the mini panel auto-close when clicking elsewhere")
+                : t("Keep the mini panel open when clicking elsewhere")
+            }
             active={pinned}
             onClick={togglePin}
           >
             {pinned ? (
-              <PinOff className="h-3.5 w-3.5" />
+              <PinOff className="h-4 w-4" />
             ) : (
-              <Pin className="h-3.5 w-3.5" />
+              <Pin className="h-4 w-4" />
             )}
           </IconBtn>
-          <IconBtn label={t("Close")} onClick={() => void api.hideQuickMixer()}>
-            <X className="h-3.5 w-3.5" />
+          <IconBtn
+            label={t("Close")}
+            hint={t("Hide the mini panel")}
+            danger
+            onClick={() => void api.hideQuickMixer()}
+          >
+            <X className="h-4 w-4" />
           </IconBtn>
         </div>
       </header>
 
-      <section className="shrink-0 border-b border-border/70 p-2.5">
+      <section ref={masterRef} className="shrink-0 border-b border-border/70 p-2.5">
         <div className="flex items-center gap-2">
           <DevicePicker
             compact
@@ -193,6 +284,7 @@ export function QuickMixer() {
               max={100}
               step={1}
               muted={master.mute}
+              peak={masterPeak}
               onValueChange={(v) => setMasterVolume(v[0])}
             />
           </div>
@@ -213,22 +305,24 @@ export function QuickMixer() {
         </div>
       </section>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5 space-y-0.5">
-        {rows.length === 0 ? (
-          <div className="flex flex-col items-center px-4 py-8 text-center">
-            <div className="text-[12.5px] font-medium text-foreground/80">
-              Nothing playing
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+        <div ref={listContentRef} className="space-y-0.5">
+          {rows.length === 0 ? (
+            <div className="flex flex-col items-center px-4 py-8 text-center">
+              <div className="text-[12.5px] font-medium text-foreground/80">
+                {t("Nothing playing")}
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground">
+                {t("Apps making sound will show up here.")}
+              </div>
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
-              Apps making sound will show up here.
-            </div>
-          </div>
-        ) : (
-          rows.map((app) => <QuickRow key={app.id} app={app} />)
-        )}
+          ) : (
+            rows.map((app) => <QuickRow key={app.id} app={app} />)
+          )}
+        </div>
       </div>
 
-      <footer className="shrink-0 border-t border-border/70 p-1.5">
+      <footer ref={footerRef} className="shrink-0 border-t border-border/70 p-1.5">
         <button
           onClick={() => void api.openMainMixer()}
           className="flex h-7 w-full items-center justify-between rounded-lg px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"

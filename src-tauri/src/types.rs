@@ -38,9 +38,12 @@ pub struct MasterState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub theme: String,
     pub sort: String,
+    pub sort_dir: String,
+    pub custom_order: Vec<String>,
     pub per_device_memory: bool,
     pub launch_on_startup: bool,
     pub grid_view: bool,
@@ -51,6 +54,8 @@ impl Default for Settings {
         Self {
             theme: "dark".into(),
             sort: "currently-playing".into(),
+            sort_dir: "desc".into(),
+            custom_order: Vec::new(),
             per_device_memory: true,
             launch_on_startup: false,
             grid_view: false,
@@ -59,6 +64,7 @@ impl Default for Settings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct DuckingConfig {
     pub enabled: bool,
     pub duck_volume: f32,
@@ -90,6 +96,7 @@ pub struct FocusApp {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct NightModeConfig {
     pub enabled: bool,
     pub start: String,
@@ -109,6 +116,7 @@ impl Default for NightModeConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SafetyConfig {
     pub device_limits: BTreeMap<String, f32>,
     pub night: NightModeConfig,
@@ -161,7 +169,22 @@ pub struct ShortcutBinding {
     pub enabled: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct QuickSwitchDevices {
+    pub device_a: Option<String>,
+    pub device_b: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExcludedAppInfo {
+    pub exe: String,
+    pub display_name: String,
+    pub category: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Config {
     pub settings: Settings,
     pub profiles: Vec<Profile>,
@@ -173,6 +196,10 @@ pub struct Config {
     #[serde(default)]
     pub routing: BTreeMap<String, String>,
     pub shortcuts: Vec<ShortcutBinding>,
+    #[serde(default)]
+    pub quick_switch: QuickSwitchDevices,
+    #[serde(default)]
+    pub excluded_apps: Vec<String>,
 }
 
 impl Default for Config {
@@ -235,6 +262,8 @@ impl Default for Config {
                 ShortcutBinding { action: "master_mute".into(), keys: "ctrl+alt+u".into(), enabled: true },
                 ShortcutBinding { action: "focus_toggle".into(), keys: "ctrl+alt+f".into(), enabled: true },
             ],
+            quick_switch: QuickSwitchDevices::default(),
+            excluded_apps: Vec::new(),
         }
     }
 }
@@ -255,5 +284,6 @@ pub struct AppStateOut {
     pub focus_active: bool,
     pub ducking_active: bool,
     pub shortcuts: Vec<ShortcutBinding>,
+    pub quick_switch: QuickSwitchDevices,
+    pub excluded_apps: Vec<ExcludedAppInfo>,
 }
-

@@ -21,10 +21,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use windows::core::{Interface, PCWSTR, BOOL};
 use windows::Win32::Media::Audio::{
     eCommunications, eMultimedia, eRender, AudioSessionDisconnectReason, AudioSessionState,
-    AudioSessionStateActive, AUDIO_VOLUME_NOTIFICATION_DATA, DEVICE_STATEMASK_ALL,
-    IAudioSessionControl, IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionEvents,
-    IAudioSessionManager2, IAudioSessionNotification, IMMDevice, IMMDeviceCollection,
-    IMMDeviceEnumerator, IMMNotificationClient, ISimpleAudioVolume, MMDeviceEnumerator,
+    AudioSessionStateActive, AudioSessionStateExpired, AUDIO_VOLUME_NOTIFICATION_DATA,
+    DEVICE_STATEMASK_ALL, IAudioSessionControl, IAudioSessionControl2, IAudioSessionEnumerator,
+    IAudioSessionEvents, IAudioSessionManager2, IAudioSessionNotification, IMMDevice,
+    IMMDeviceCollection, IMMDeviceEnumerator, IMMNotificationClient, ISimpleAudioVolume,
+    MMDeviceEnumerator,
 };
 use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioMeterInformation,
@@ -53,6 +54,7 @@ pub enum EngineMsg {
     SetFocus(bool),
     IconLoaded { id: String, icon: Option<String> },
     SessionCreated,
+    SessionEnded { sid: String },
     SessionVolumeChanged { sid: String, volume: f32, mute: bool },
     DeviceEvent,
     MasterEndpointChanged,
@@ -186,6 +188,7 @@ struct Engine {
     device_notifier: Option<IMMNotificationClient>,
     endpoint_vol: Option<IAudioEndpointVolume>,
     endpoint_cb: Option<IAudioEndpointVolumeCallback>,
+    endpoint_meter: Option<IAudioMeterInformation>,
     session_mgr: Option<IAudioSessionManager2>,
     session_notifier: Option<IAudioSessionNotification>,
     endpoint_vol_id: Option<String>,
@@ -213,6 +216,7 @@ struct Engine {
     suppressed: HashSet<String>,
     last_struct_poll: Instant,
     last_night_check: Instant,
+    last_levels: HashMap<String, f32>,
     dirty_apps: bool,
     dirty_devices: bool,
     dirty_master: bool,
@@ -243,6 +247,7 @@ impl Engine {
             device_notifier: None,
             endpoint_vol: None,
             endpoint_cb: None,
+            endpoint_meter: None,
             session_mgr: None,
             session_notifier: None,
             endpoint_vol_id: None,
@@ -266,6 +271,7 @@ impl Engine {
             suppressed: HashSet::new(),
             last_struct_poll: Instant::now() - Duration::from_secs(10),
             last_night_check: Instant::now() - Duration::from_secs(10),
+            last_levels: HashMap::new(),
             dirty_apps: true,
             dirty_devices: true,
             dirty_master: true,
@@ -328,6 +334,21 @@ fn pw_to_string(pw: windows::core::PWSTR) -> String {
     }
 }
 
+/// Session instance identifiers often embed the executable path even when the
+/// process is protected and `QueryFullProcessImageNameW` is denied. Extract the
+/// executable stem from identifiers like
+/// `{device}|\\Device\\HarddiskVolume10\\Game\\...\\YuanShen.exe%b{...}|1%b9096`.
+fn exe_stem_from_session_id(sid: &str) -> Option<String> {
+    let path = sid.split('|').nth(1)?.split("%b").next()?;
+    if !path.to_ascii_lowercase().ends_with(".exe") {
+        return None;
+    }
+    std::path::Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_lowercase())
+        .filter(|s| !s.is_empty())
+}
+
 fn propvariant_to_string(v: &windows::Win32::System::Com::StructuredStorage::PROPVARIANT) -> Option<String> {
     unsafe {
         let pw = PropVariantToStringAlloc(v).ok()?;
@@ -381,6 +402,7 @@ impl Engine {
                 Ok(d) => d,
                 Err(err) => {
                     log(&format!("no default render device: {err}"));
+                    self.endpoint_meter = None;
                     return;
                 }
             };
@@ -393,6 +415,7 @@ impl Engine {
             }
             let vol: Result<IAudioEndpointVolume, _> = default.Activate(CLSCTX_ALL, None);
             let mgr: Result<IAudioSessionManager2, _> = default.Activate(CLSCTX_ALL, None);
+            let meter: Result<IAudioMeterInformation, _> = default.Activate(CLSCTX_ALL, None);
             match (vol, mgr) {
                 (Ok(vol), Ok(mgr)) => {
                     let cb = EndpointVolumeCb { tx: self.tx.clone() };
@@ -410,6 +433,7 @@ impl Engine {
                     let mute = vol.GetMute().map(|m| m.as_bool()).unwrap_or(false);
                     self.endpoint_vol = Some(vol);
                     self.session_mgr = Some(mgr);
+                    self.endpoint_meter = meter.ok();
                     self.endpoint_vol_id = Some(dev_id.clone());
                     self.master = MasterState { volume: mv, mute, device_id: Some(dev_id.clone()) };
                     self.default_id = Some(dev_id);
@@ -541,6 +565,23 @@ impl Engine {
 }
 
 impl Engine {
+    /// Removes a session (and its app if it was the last session) and notifies
+    /// the UI on the next flush.
+    fn remove_session(&mut self, sid: &str) {
+        if let Some(s) = self.sessions.remove(sid) {
+            unsafe {
+                let _ = s.control.UnregisterAudioSessionNotification(&s.events);
+            }
+            log(&format!("session removed: sid={} exe={}", s.sid, s.exe));
+            if self.sessions.values().any(|x| x.exe == s.exe) {
+                self.update_app_agg(&s.exe);
+            } else {
+                self.on_app_stopped(&s.exe);
+            }
+            self.dirty_apps = true;
+        }
+    }
+
     fn refresh_sessions(&mut self) {
         let Some(enumerator) = self.enumerator.clone() else { return };
         unsafe {
@@ -586,10 +627,6 @@ impl Engine {
                         Ok(id) => pw_to_string(id),
                         Err(_) => format!("session-{dev_idx}-{i}"),
                     };
-                    seen.insert(sid.clone());
-                    if self.sessions.contains_key(&sid) {
-                        continue;
-                    }
                     let simple: ISimpleAudioVolume = match control.cast() {
                         Ok(s) => s,
                         Err(_) => continue,
@@ -597,6 +634,23 @@ impl Engine {
                     let meter: Option<IAudioMeterInformation> = control.cast().ok();
                     let is_system = control2.IsSystemSoundsSession() == windows::Win32::Foundation::S_OK;
                     let pid = control2.GetProcessId().unwrap_or(0);
+                    // Expired sessions may stay in the endpoint's enumerator while
+                    // we still hold COM references, and a session whose process
+                    // already exited can linger briefly. Treat both as gone so
+                    // closed apps disappear from the mixer automatically.
+                    let session_state = control2.GetState().unwrap_or(AudioSessionStateActive);
+                    if session_state == AudioSessionStateExpired {
+                        log(&format!("skip expired session {} (pid {})", sid, pid));
+                        continue;
+                    }
+                    if !is_system && pid != 0 && !crate::icons::process_alive(pid) {
+                        log(&format!("skip session {} for dead pid {}", sid, pid));
+                        continue;
+                    }
+                    seen.insert(sid.clone());
+                    if self.sessions.contains_key(&sid) {
+                        continue;
+                    }
                     let exe = if is_system || pid == 0 {
                         "system".to_string()
                     } else {
@@ -609,6 +663,7 @@ impl Engine {
                                     .unwrap_or_default()
                             })
                             .filter(|s| !s.is_empty())
+                            .or_else(|| exe_stem_from_session_id(&sid))
                             .unwrap_or(format!("pid{pid}"))
                     };
                     let volume = simple.GetMasterVolume().unwrap_or(1.0) * 100.0;
@@ -650,12 +705,7 @@ impl Engine {
                 .cloned()
                 .collect();
             for sid in gone {
-                if let Some(s) = self.sessions.remove(&sid) {
-                    let _ = s.control.UnregisterAudioSessionNotification(&s.events);
-                    if !self.sessions.values().any(|x| x.exe == s.exe) {
-                        self.on_app_stopped(&s.exe);
-                    }
-                }
+                self.remove_session(&sid);
             }
         }
     }
@@ -665,17 +715,70 @@ impl Engine {
             let sids: Vec<String> = self.sessions.keys().cloned().collect();
             for sid in sids {
                 let Some(sess) = self.sessions.get_mut(&sid) else { continue };
-                let peak = sess
+                let raw = sess
                     .meter
                     .as_ref()
                     .and_then(|m| m.GetPeakValue().ok())
                     .unwrap_or(0.0);
-                if (peak - sess.peak).abs() > 0.003 {
-                    sess.peak = peak;
-                    if let Some(app) = self.apps.get_mut(&sess.exe) {
-                        app.peak = peak;
-                    }
+                // Fast attack + smooth decay, like a real VU meter.
+                let next = if raw > sess.peak { raw } else { sess.peak * 0.82 };
+                let next = if next < 0.0008 { 0.0 } else { next };
+                if (next - sess.peak).abs() > 0.0005 {
+                    sess.peak = next;
                 }
+            }
+
+            // Aggregate sessions per app (max across all sessions).
+            let mut per_app: HashMap<String, f32> = HashMap::new();
+            for sess in self.sessions.values() {
+                let entry = per_app.entry(sess.exe.clone()).or_insert(0.0);
+                if sess.peak > *entry {
+                    *entry = sess.peak;
+                }
+            }
+
+            let mut levels: HashMap<String, f32> = HashMap::new();
+            for app in self.apps.values_mut() {
+                let peak = per_app.get(&app.exe).copied().unwrap_or(0.0);
+                if (peak - app.peak).abs() > 0.0005 {
+                    app.peak = peak;
+                }
+                if peak > 0.0008 {
+                    levels.insert(app.exe.clone(), peak);
+                }
+            }
+
+            // Peak meter of the current default output endpoint ("__master").
+            let raw_master = self
+                .endpoint_meter
+                .as_ref()
+                .and_then(|m| m.GetPeakValue().ok())
+                .unwrap_or(0.0);
+            let prev_master = self.last_levels.get("__master").copied().unwrap_or(0.0);
+            let master_peak = if raw_master > prev_master {
+                raw_master
+            } else {
+                prev_master * 0.82
+            };
+            let master_peak = if master_peak < 0.0008 { 0.0 } else { master_peak };
+            if master_peak > 0.0008 {
+                levels.insert("__master".to_string(), master_peak);
+            }
+
+            let changed = levels.len() != self.last_levels.len()
+                || levels.iter().any(|(k, v)| {
+                    self.last_levels
+                        .get(k)
+                        .map(|prev| (prev - v).abs() > 0.002)
+                        .unwrap_or(true)
+                });
+            if changed {
+                let payload: serde_json::Map<String, serde_json::Value> = levels
+                    .iter()
+                    .map(|(k, v)| (k.clone(), json!((v * 1000.0).round() / 1000.0)))
+                    .collect();
+                let _ = self.app.emit("levels", json!({ "levels": payload }));
+                self.last_levels = levels;
             }
         }
     }
@@ -698,6 +801,7 @@ impl Engine {
                 self.refresh_endpoints();
                 self.refresh_devices();
                 self.refresh_sessions();
+                self.dirty_apps = true;
             }
             EngineMsg::ApplyProfile(id) => self.apply_profile(&id),
             EngineMsg::SetFocus(on) => self.set_focus(on),
@@ -712,6 +816,9 @@ impl Engine {
             }
             EngineMsg::SessionCreated => {
                 self.refresh_sessions();
+            }
+            EngineMsg::SessionEnded { sid } => {
+                self.remove_session(&sid);
             }
             EngineMsg::SessionVolumeChanged { sid, volume, mute } => {
                 if self.suppressed.remove(&sid) {
@@ -1393,11 +1500,23 @@ impl Engine {
 
     /// Builds the outgoing AppInfo list (icons delivered separately).
     fn app_infos(&self) -> Vec<AppInfo> {
+        let excluded = self.store.get().excluded_apps;
         let mut apps: Vec<AppInfo> = self
             .apps
             .values()
+            .filter(|a| {
+                !excluded
+                    .iter()
+                    .any(|exe| exe.eq_ignore_ascii_case(&a.exe))
+            })
             .map(|a| {
-                let dname = naming::display_name(&a.exe);
+                let exe_path = if a.pid != 0 {
+                    crate::icons::exe_path_for_pid(a.pid)
+                } else {
+                    None
+                };
+                let dname =
+                    naming::resolve_display_name(&a.exe, a.pid, exe_path.as_deref());
                 let cat = naming::category(&a.exe);
                 AppInfo {
                     id: a.id.clone(),
@@ -1559,9 +1678,13 @@ impl windows::Win32::Media::Audio::IAudioSessionEvents_Impl for SessionEvents_Im
 
     fn OnStateChanged(
         &self,
-        _newstate: AudioSessionState,
+        newstate: AudioSessionState,
     ) -> windows::core::Result<()> {
-        let _ = self.tx.send(EngineMsg::SessionCreated);
+        if newstate == AudioSessionStateExpired {
+            let _ = self.tx.send(EngineMsg::SessionEnded { sid: self.sid.clone() });
+        } else {
+            let _ = self.tx.send(EngineMsg::SessionCreated);
+        }
         Ok(())
     }
 
@@ -1569,7 +1692,7 @@ impl windows::Win32::Media::Audio::IAudioSessionEvents_Impl for SessionEvents_Im
         &self,
         _disconnectreason: AudioSessionDisconnectReason,
     ) -> windows::core::Result<()> {
-        let _ = self.tx.send(EngineMsg::SessionCreated);
+        let _ = self.tx.send(EngineMsg::SessionEnded { sid: self.sid.clone() });
         Ok(())
     }
 }
@@ -1607,4 +1730,3 @@ impl windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolumeCallback_Impl
         Ok(())
     }
 }
-

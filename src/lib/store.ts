@@ -6,12 +6,15 @@ import type {
   AppState,
   DeviceInfo,
   DuckingConfig,
+  ExcludedAppInfo,
   MasterState,
   Profile,
+  QuickSwitchDevices,
   Rule,
   SafetyConfig,
   Settings,
   ShortcutBinding,
+  SortDir,
   SortMode,
 } from "./types";
 
@@ -39,6 +42,9 @@ interface MixeroStore {
   focusActive: boolean;
   duckingActive: boolean;
   shortcuts: ShortcutBinding[];
+  quickSwitch: QuickSwitchDevices;
+  excludedApps: ExcludedAppInfo[];
+  levels: Record<string, number>;
   icons: Record<string, string>;
   page: Page;
   search: string;
@@ -60,6 +66,8 @@ interface MixeroStore {
 
   patchSettings: (patch: Partial<Settings>) => void;
   setSort: (mode: SortMode) => void;
+  setSortDir: (dir: SortDir) => void;
+  setCustomOrder: (order: string[]) => void;
 
   applyProfile: (id: string) => void;
   captureCurrentProfile: (name: string, emoji: string) => Promise<void>;
@@ -69,6 +77,11 @@ interface MixeroStore {
   updateDucking: (cfg: DuckingConfig) => Promise<void>;
   updateSafety: (cfg: SafetyConfig) => Promise<void>;
   updateShortcuts: (shortcuts: ShortcutBinding[]) => Promise<void>;
+  saveQuickSwitch: (config: QuickSwitchDevices) => Promise<void>;
+  excludeApp: (app: AppInfo) => Promise<void>;
+  restoreApp: (exe: string) => Promise<void>;
+  restoreAllApps: () => Promise<void>;
+  refreshExcludedApps: () => Promise<void>;
   updateFocusApps: (apps: AppState["focus_apps"]) => Promise<void>;
 }
 
@@ -87,6 +100,8 @@ export const useStore = create<MixeroStore>((set, get) => ({
   settings: {
     theme: "dark",
     sort: "currently-playing",
+    sort_dir: "desc",
+    custom_order: [],
     per_device_memory: true,
     launch_on_startup: false,
     grid_view: false,
@@ -108,6 +123,9 @@ export const useStore = create<MixeroStore>((set, get) => ({
   focusActive: false,
   duckingActive: false,
   shortcuts: [],
+  quickSwitch: { device_a: null, device_b: null },
+  excludedApps: [],
+  levels: {},
   icons: {},
   page: "mixer",
   search: "",
@@ -115,8 +133,19 @@ export const useStore = create<MixeroStore>((set, get) => ({
   pinned: false,
 
   init: async () => {
-    try {
-      const state = await getState();
+    let state: Awaited<ReturnType<typeof getState>> | null = null;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3 && !state; attempt += 1) {
+      try {
+        state = await getState();
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 2) {
+          await new Promise((resolve) => setTimeout(resolve, 160));
+        }
+      }
+    }
+    if (state) {
       set({
         loaded: true,
         devices: state.devices,
@@ -133,10 +162,12 @@ export const useStore = create<MixeroStore>((set, get) => ({
         focusActive: state.focus_active,
         duckingActive: state.ducking_active,
         shortcuts: state.shortcuts,
+        quickSwitch: state.quick_switch ?? { device_a: null, device_b: null },
+        excludedApps: state.excluded_apps ?? [],
       });
       applyTheme(state.settings.theme);
-    } catch (err) {
-      console.error("Failed to load initial state from backend:", err);
+    } else {
+      console.error("Failed to load initial state from backend:", lastErr);
       // Ensure UI still unlocks even if get_state throws
       set({ loaded: true });
     }
@@ -145,8 +176,13 @@ export const useStore = create<MixeroStore>((set, get) => ({
     subscribeEvents({
       onApps: (incomingApps) => {
         set((s) => {
+          const excluded = new Set(
+            s.excludedApps.map((e) => e.exe.toLowerCase()),
+          );
           // If the user recently changed volume or device locally, keep the local state until the debounce settles
-          const merged = incomingApps.map((inc) => {
+          const merged = incomingApps
+            .filter((inc) => !excluded.has(inc.exe.toLowerCase()))
+            .map((inc) => {
             const current = s.apps.find((a) => a.id === inc.id);
             if (!current) return inc;
 
@@ -160,7 +196,7 @@ export const useStore = create<MixeroStore>((set, get) => ({
               volume,
               routed_device,
             };
-          });
+            });
           return { apps: merged };
         });
       },
@@ -183,6 +219,17 @@ export const useStore = create<MixeroStore>((set, get) => ({
       onDucking: (active) => set({ duckingActive: active }),
       onNight: (active) => set({ nightActive: active }),
       onProfileApplied: (id) => set({ lastAppliedProfile: id }),
+      onLevels: (levels) => set({ levels }),
+      onQuickSwitch: (quickSwitch) => set({ quickSwitch }),
+      onExcludedApps: (excludedApps) => set((s) => ({
+        excludedApps,
+        apps: s.apps.filter(
+          (a) =>
+            !excludedApps.some(
+              (e) => e.exe.toLowerCase() === a.exe.toLowerCase(),
+            ),
+        ),
+      })),
     });
     const { listen } = await import("@tauri-apps/api/event");
     listen<{ id: string; icon: string }>("app-icon", (e) => {
@@ -269,7 +316,10 @@ export const useStore = create<MixeroStore>((set, get) => ({
     applyTheme(settings.theme);
     api.saveSettings(settings);
   },
-  setSort: (mode) => get().patchSettings({ sort: mode }),
+  setSort: (mode) =>
+    get().patchSettings({ sort: mode, sort_dir: defaultSortDir(mode) }),
+  setSortDir: (dir) => get().patchSettings({ sort_dir: dir }),
+  setCustomOrder: (order) => get().patchSettings({ custom_order: order }),
 
     applyProfile: (id) => {
     const profile = get().profiles.find((p) => p.id === id);
@@ -327,6 +377,79 @@ export const useStore = create<MixeroStore>((set, get) => ({
     set({ shortcuts });
     await api.saveShortcuts(shortcuts);
   },
+  saveQuickSwitch: async (quickSwitch) => {
+    set({ quickSwitch });
+    try {
+      const saved = await api.saveQuickSwitch(quickSwitch);
+      set({ quickSwitch: saved });
+    } catch (err) {
+      console.error("Failed to save quick switch devices:", err);
+    }
+  },
+  excludeApp: async (app) => {
+    const current = get().excludedApps;
+    if (current.some((e) => e.exe.toLowerCase() === app.exe.toLowerCase())) {
+      return;
+    }
+    const next: ExcludedAppInfo[] = [
+      ...current,
+      {
+        exe: app.exe.toLowerCase(),
+        display_name: app.display_name,
+        category: app.category,
+      },
+    ];
+    set((s) => ({
+      excludedApps: next,
+      apps: s.apps.filter(
+        (a) => a.exe.toLowerCase() !== app.exe.toLowerCase(),
+      ),
+    }));
+    try {
+      const saved = await api.saveExcludedApps(next.map((e) => e.exe));
+      set({ excludedApps: saved });
+    } catch (err) {
+      console.error("Failed to exclude app:", err);
+    }
+  },
+  restoreApp: async (exe) => {
+    const target = exe.toLowerCase();
+    const next = get().excludedApps.filter(
+      (e) => e.exe.toLowerCase() !== target,
+    );
+    set({ excludedApps: next });
+    try {
+      const saved = await api.saveExcludedApps(next.map((e) => e.exe));
+      set({ excludedApps: saved });
+    } catch (err) {
+      console.error("Failed to restore app:", err);
+    }
+  },
+  restoreAllApps: async () => {
+    set({ excludedApps: [] });
+    try {
+      const saved = await api.saveExcludedApps([]);
+      set({ excludedApps: saved });
+    } catch (err) {
+      console.error("Failed to restore excluded apps:", err);
+    }
+  },
+  refreshExcludedApps: async () => {
+    try {
+      const excludedApps = await api.getExcludedApps();
+      set((s) => ({
+        excludedApps,
+        apps: s.apps.filter(
+          (a) =>
+            !excludedApps.some(
+              (e) => e.exe.toLowerCase() === a.exe.toLowerCase(),
+            ),
+        ),
+      }));
+    } catch (err) {
+      console.error("Failed to load excluded apps:", err);
+    }
+  },
   updateFocusApps: async (focusApps) => {
     set({ focusApps });
     await api.saveFocusApps(focusApps);
@@ -348,39 +471,104 @@ export function visibleApps(
   apps: AppInfo[],
   search: string,
   sort: SortMode,
+  dir: SortDir = defaultSortDir(sort),
+  customOrder: string[] = [],
+  playingIds?: string[],
 ): AppInfo[] {
   const q = search.trim().toLowerCase();
   const filtered = q
     ? apps.filter(
         (a) =>
           a.display_name.toLowerCase().includes(q) ||
-          a.category.toLowerCase().includes(q),
+          a.category.toLowerCase().includes(q) ||
+          a.exe.toLowerCase().includes(q),
       )
     : apps;
   const sorted = [...filtered];
+  const byName = (a: AppInfo, b: AppInfo) =>
+    a.display_name
+      .toLowerCase()
+      .localeCompare(b.display_name.toLowerCase());
+  const applyDir = (n: number) => (dir === "asc" ? n : -n);
+  const isPlaying = (a: AppInfo) =>
+    playingIds
+      ? playingIds.includes(a.id)
+      : a.active || a.peak > 0.004;
+
   switch (sort) {
     case "name":
-      sorted.sort((a, b) =>
-        a.display_name
-          .toLowerCase()
-          .localeCompare(b.display_name.toLowerCase()),
-      );
+      sorted.sort((a, b) => applyDir(byName(a, b)));
       break;
     case "volume":
-      sorted.sort((a, b) => b.volume - a.volume);
+      sorted.sort((a, b) => {
+        const diff = a.volume - b.volume;
+        return diff !== 0 ? applyDir(diff) : byName(a, b);
+      });
       break;
     case "recently-active":
-      sorted.sort((a, b) => b.last_active - a.last_active);
+      sorted.sort((a, b) => {
+        const diff = a.last_active - b.last_active;
+        return diff !== 0 ? applyDir(diff) : byName(a, b);
+      });
       break;
     case "currently-playing":
-    default:
-      sorted.sort((a, b) =>
-        a.display_name
-          .toLowerCase()
-          .localeCompare(b.display_name.toLowerCase()),
+      sorted.sort((a, b) => {
+        const diff = Number(isPlaying(a)) - Number(isPlaying(b));
+        if (diff !== 0) return applyDir(diff);
+        return byName(a, b);
+      });
+      break;
+    case "custom": {
+      const order = new Map(
+        customOrder.map((exe, index) => [exe.toLowerCase(), index]),
       );
+      sorted.sort((a, b) => {
+        const ai = order.get(a.exe.toLowerCase());
+        const bi = order.get(b.exe.toLowerCase());
+        if (ai !== undefined && bi !== undefined && ai !== bi) {
+          return applyDir(ai - bi);
+        }
+        if (ai !== undefined && bi === undefined) return -1;
+        if (ai === undefined && bi !== undefined) return 1;
+        return byName(a, b);
+      });
+      break;
+    }
+    default:
+      sorted.sort(byName);
       break;
   }
   return sorted;
 }
 
+export function defaultSortDir(mode: SortMode): SortDir {
+  return mode === "name" || mode === "custom" ? "asc" : "desc";
+}
+
+/**
+ * Moves `draggedExe` onto `targetExe` in the stored custom order, keeping
+ * entries of apps that are not currently running.
+ */
+export function reorderCustomOrder(
+  apps: AppInfo[],
+  customOrder: string[],
+  draggedExe: string,
+  targetExe: string,
+): string[] {
+  const existing = customOrder.filter((e) => e.trim().length > 0);
+  const known = new Set(existing.map((e) => e.toLowerCase()));
+  const unknown = visibleApps(apps, "", "name", "asc", [])
+    .map((a) => a.exe)
+    .filter((e) => !known.has(e.toLowerCase()));
+  const order = [...existing, ...unknown];
+  const from = order.findIndex(
+    (e) => e.toLowerCase() === draggedExe.toLowerCase(),
+  );
+  const to = order.findIndex(
+    (e) => e.toLowerCase() === targetExe.toLowerCase(),
+  );
+  if (from < 0 || to < 0 || from === to) return order;
+  const [item] = order.splice(from, 1);
+  order.splice(to, 0, item);
+  return order;
+}

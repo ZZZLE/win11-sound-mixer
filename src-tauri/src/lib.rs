@@ -62,8 +62,32 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .expect("failed to resolve app data dir");
-            let store = Arc::new(store::Store::load(&data_dir));
+            // Keep the user's configuration in %APPDATA%\Mixero instead of the
+            // identifier directory (%APPDATA%\com.mixero.app), which the NSIS
+            // uninstaller deletes when "delete app data" is selected. The old
+            // config is migrated automatically on first start.
+            let stable_dir = app
+                .path()
+                .config_dir()
+                .expect("failed to resolve config dir")
+                .join("Mixero");
+            let store = Arc::new(store::Store::load(&stable_dir, Some(&data_dir)));
             app.manage(store.clone());
+
+            // Re-apply the persisted autostart choice on every launch. This
+            // restores the Run entry removed by the uninstaller during a
+            // reinstall and updates it when the install path changes.
+            {
+                use tauri_plugin_autostart::ManagerExt as _;
+                let autostart = app.autolaunch();
+                if store.get().settings.launch_on_startup {
+                    if let Err(err) = autostart.enable() {
+                        eprintln!("[mixero:config] failed to enable autostart: {err}");
+                    }
+                } else {
+                    let _ = autostart.disable();
+                }
+            }
 
             let engine_handle = engine::spawn(app.handle().clone(), store.clone(), data_dir);
             app.manage(engine_handle);
@@ -140,12 +164,16 @@ pub fn run() {
             commands::save_ducking,
             commands::save_safety,
             commands::save_shortcuts,
+            commands::save_quick_switch,
+            commands::save_excluded_apps,
+            commands::get_excluded_apps,
             commands::get_memory,
             commands::clear_memory,
             commands::clear_app_memory,
             commands::open_main_mixer,
             commands::open_quick_mixer,
             commands::hide_quick_mixer,
+            commands::resize_quick_mixer,
             commands::set_quick_pinned,
             commands::set_tray_pinned,
             commands::set_main_pinned,

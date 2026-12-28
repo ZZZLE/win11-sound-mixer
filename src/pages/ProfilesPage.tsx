@@ -82,18 +82,17 @@ export function ProfilesPage() {
           <div className="mb-3 flex items-center gap-2 rounded-lg border border-primary/25 bg-primary/10 px-3 py-2 text-[12.5px] text-primary">
             <CheckCheck className="h-3.5 w-3.5" />
             <span>
-              Profile{" "}
-              <span className="font-semibold">
-                {profiles.find((p) => p.id === lastAppliedProfile)?.name ??
-                  lastAppliedProfile}
-              </span>{" "}
-              applied.
+              {tf("Profile {name} applied.", {
+                name:
+                  profiles.find((p) => p.id === lastAppliedProfile)?.name ??
+                  lastAppliedProfile,
+              })}
             </span>
             <button
               onClick={() => useStore.setState({ lastAppliedProfile: null })}
               className="ml-auto text-[11px] text-primary/70 hover:text-primary"
             >
-              Dismiss
+              {t("Dismiss")}
             </button>
           </div>
         )}
@@ -141,8 +140,10 @@ export function ProfilesPage() {
                       {active && <Badge variant="accent">{t("Active")}</Badge>}
                     </div>
                     <div className="text-[11.5px] text-muted-foreground">
-                      {p.apps.length} app{p.apps.length === 1 ? "" : "s"}
-                      {p.device_id ? t("custom output") ? ` · ${t("custom output")}` : "" : ""}
+                      {p.apps.length === 1
+                        ? tf("{count} app", { count: p.apps.length })
+                        : tf("{count} apps", { count: p.apps.length })}
+                      {p.device_id ? ` · ${t("custom output")}` : ""}
                       {p.master_volume != null
                         ? tf(" · master {pct}%", { pct: Math.round(p.master_volume) })
                         : ""}
@@ -161,13 +162,13 @@ export function ProfilesPage() {
                     >
                       <span className="max-w-24 truncate">{a.exe}</span>
                       <span className="tabular-nums text-muted-foreground">
-                        {a.mute ? "muted" : `${Math.round(a.volume)}%`}
+                        {a.mute ? t("Muted") : `${Math.round(a.volume)}%`}
                       </span>
                     </span>
                   ))}
                   {p.apps.length === 0 && (
                     <span className="text-[11px] text-muted-foreground">
-                      Applies master & output only
+                      {t("Applies master & output only")}
                     </span>
                   )}
                 </div>
@@ -256,11 +257,11 @@ export function ProfilesPage() {
           </div>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={() => setCaptureOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button size="sm" onClick={() => void create()}>
               <Plus className="h-3.5 w-3.5" />
-              Save profile
+              {t("Save profile")}
             </Button>
           </div>
         </DialogContent>

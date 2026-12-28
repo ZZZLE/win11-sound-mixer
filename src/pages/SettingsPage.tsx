@@ -1,6 +1,15 @@
 import { useI18n } from "@/lib/useI18n";
-import { useState, type ReactNode } from "react";
-import { Moon, ShieldCheck, Brain, Database, Trash2, Info } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Moon,
+  ShieldCheck,
+  Brain,
+  Database,
+  Trash2,
+  Info,
+  EyeOff,
+  RotateCcw,
+} from "lucide-react";
 import { useStore } from "@/lib/store";
 import type { FocusApp, Settings as SettingsT } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -10,8 +19,9 @@ import { Switch } from "@/components/ui/switch";
 import { VolumeSlider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { MuteButton } from "@/components/MuteButton";
+import { AppIcon } from "@/components/AppIcon";
 import { api } from "@/lib/ipc";
-import { setLanguage, type Language } from "@/lib/i18n";
+import { setLanguage, tCategory, type Language } from "@/lib/i18n";
 
 const LANGUAGES: MenuOption[] = [
   { value: "zh-CN", label: "简体中文" },
@@ -26,7 +36,7 @@ function THEMES(t: (s: string) => string): MenuOption[] { return [
 }
 
 export function SettingsPage() {
-  const { t, lang } = useI18n();
+  const { t, tf, lang } = useI18n();
   const settings = useStore((s) => s.settings);
   const patchSettings = useStore((s) => s.patchSettings);
   const focusApps = useStore((s) => s.focusApps);
@@ -39,6 +49,14 @@ export function SettingsPage() {
   const updateSafety = useStore((s) => s.updateSafety);
   const focusActive = useStore((s) => s.focusActive);
   const devices = useStore((s) => s.devices);
+  const excludedApps = useStore((s) => s.excludedApps);
+  const restoreApp = useStore((s) => s.restoreApp);
+  const restoreAllApps = useStore((s) => s.restoreAllApps);
+  const refreshExcludedApps = useStore((s) => s.refreshExcludedApps);
+
+  useEffect(() => {
+    void refreshExcludedApps();
+  }, [refreshExcludedApps]);
 
   const [memoryInfo, setMemoryInfo] = useState<string | null>(null);
 
@@ -142,6 +160,66 @@ export function SettingsPage() {
             />
           </div>
         </Card>
+        {/* Excluded apps */}
+        <Card
+          title={t("Excluded apps")}
+          desc={t("Right-click an app in the Mixer to hide it. Excluded apps are hidden from the Mixer and Mini panel.")}
+          right={
+            <div className="flex shrink-0 items-center gap-2">
+              {excludedApps.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 gap-1.5 text-[11.5px] text-muted-foreground hover:text-destructive"
+                  onClick={() => void restoreAllApps()}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {t("Restore all")}
+                </Button>
+              )}
+              <EyeOff className="h-4 w-4 text-muted-foreground" />
+            </div>
+          }
+        >
+          {excludedApps.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center text-[12px] text-muted-foreground">
+              {t("No excluded apps yet.")}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {excludedApps.map((item) => (
+                <div
+                  key={item.exe}
+                  className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-elevated/30 px-2.5 py-1.5"
+                >
+                  <AppIcon
+                    appId={item.exe}
+                    name={item.display_name}
+                    className="h-7 w-7 shrink-0 rounded-md"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[12.5px] font-medium leading-tight">
+                      {item.display_name}
+                    </div>
+                    <div className="truncate text-[11px] leading-tight text-muted-foreground">
+                      {item.exe}
+                      {item.category ? ` · ${tCategory(item.category)}` : ""}
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 shrink-0 gap-1.5 text-[11.5px]"
+                    onClick={() => void restoreApp(item.exe)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {t("Restore")}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
 {/* Focus Audio */}
         <Card
           title={t("Focus Audio")}
@@ -243,9 +321,10 @@ export function SettingsPage() {
           <div className="space-y-4">
             <ToggleRow
               title={t("Enable smart ducking")}
-              desc={`Background apps drop to ${Math.round(
-                ducking.duck_volume,
-              )}% when a trigger app makes sound.`}
+              desc={tf(
+                "Background apps drop to {pct}% when a trigger app makes sound.",
+                { pct: Math.round(ducking.duck_volume) },
+              )}
               checked={ducking.enabled}
               onChange={(v) => updateDucking({ ...ducking, enabled: v })}
             />
@@ -268,7 +347,7 @@ export function SettingsPage() {
                   min={200}
                   max={3000}
                   step={100}
-                  unit="ms"
+                  unit={t("ms")}
                   onValueChange={(v) =>
                     updateDucking({ ...ducking, fade_ms: v })
                   }
@@ -322,7 +401,11 @@ export function SettingsPage() {
                   value={Math.round(limit)}
                   min={0}
                   max={100}
-                  hint={limit >= 100 ? t("No limit") : `${Math.round(limit)}% max`}
+                  hint={
+                    limit >= 100
+                      ? t("No limit")
+                      : tf("{pct}% max", { pct: Math.round(limit) })
+                  }
                   onValueChange={(v) => {
                     const limits = { ...safety.device_limits };
                     if (v >= 100) delete limits[d.id];
@@ -346,8 +429,11 @@ export function SettingsPage() {
                     {t("Night quiet hours")}
                   </div>
                   <div className="text-[11.5px] text-muted-foreground">
-                    Between {safety.night.start} and {safety.night.end}, master
-                    volume caps at {Math.round(safety.night.max_volume)}%.
+                    {tf("Between {start} and {end}, master volume caps at {max}%.", {
+                      start: safety.night.start,
+                      end: safety.night.end,
+                      max: Math.round(safety.night.max_volume),
+                    })}
                   </div>
                 </div>
                 <Switch

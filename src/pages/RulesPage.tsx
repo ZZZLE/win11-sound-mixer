@@ -108,8 +108,12 @@ export function RulesPage() {
           {rules.map((r) => {
             const trigger =
               r.trigger_kind === "device_connect"
-                ? `${deviceName(r.trigger_value) || t("A device")} connects`
-                : `${appName(r.trigger_value) || t("An app")} starts`;
+                ? tf("{name} connects", {
+                    name: deviceName(r.trigger_value) || t("A device"),
+                  })
+                : tf("{name} starts", {
+                    name: appName(r.trigger_value) || t("An app"),
+                  });
             return (
               <div
                 key={r.id}
@@ -131,17 +135,17 @@ export function RulesPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[13px]">
                     <span className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-                      When
+                      {t("When")}
                     </span>
                     <span className="truncate font-semibold">{trigger}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1">
                     <span className="text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
-                      Do
+                      {t("Do")}
                     </span>
                     {r.actions.length === 0 && (
                       <span className="text-[11.5px] text-muted-foreground">
-                        nothing (not yet configured)
+                        {t("nothing (not yet configured)")}
                       </span>
                     )}
                     {r.actions.map((a, i) => (

@@ -5,9 +5,11 @@ import type {
   AppInfo,
   DeviceInfo,
   DuckingConfig,
+  ExcludedAppInfo,
   FocusApp,
   MasterState,
   Profile,
+  QuickSwitchDevices,
   Rule,
   SafetyConfig,
   Settings,
@@ -46,12 +48,20 @@ export const api = {
     invoke<SafetyConfig>("save_safety", { safety }),
   saveShortcuts: (shortcuts: ShortcutBinding[]) =>
     invoke<ShortcutBinding[]>("save_shortcuts", { shortcuts }),
+  saveQuickSwitch: (quickSwitch: QuickSwitchDevices) =>
+    invoke<QuickSwitchDevices>("save_quick_switch", { quickSwitch }),
+  saveExcludedApps: (excludedApps: string[]) =>
+    invoke<ExcludedAppInfo[]>("save_excluded_apps", { excludedApps }),
+  getExcludedApps: () =>
+    invoke<ExcludedAppInfo[]>("get_excluded_apps"),
   clearMemory: () => invoke("clear_memory"),
   clearAppMemory: (exe: string) => invoke("clear_app_memory", { exe }),
   getMemory: () => invoke<Record<string, Record<string, number>>>("get_memory"),
   openMainMixer: () => invoke("open_main_mixer"),
   openQuickMixer: () => invoke("open_quick_mixer"),
   hideQuickMixer: () => invoke("hide_quick_mixer"),
+  resizeQuickMixer: (height: number) =>
+    invoke("resize_quick_mixer", { height }),
   setQuickPinned: (pinned: boolean) => invoke("set_quick_pinned", { pinned }),
   setTrayPinned: (pinned: boolean) => invoke("set_tray_pinned", { pinned }),
   setMainPinned: (pinned: boolean) => invoke("set_main_pinned", { pinned }),
@@ -78,6 +88,9 @@ export function subscribeEvents(handlers: {
   onDucking: (active: boolean) => void;
   onNight: (active: boolean) => void;
   onProfileApplied: (id: string) => void;
+  onLevels: (levels: Record<string, number>) => void;
+  onQuickSwitch: (config: QuickSwitchDevices) => void;
+  onExcludedApps: (apps: ExcludedAppInfo[]) => void;
 }): () => void {
   const unlisteners: Promise<() => void>[] = [
     listen<AppsPayload>("apps", (e) => handlers.onApps(e.payload.apps)),
@@ -99,6 +112,15 @@ export function subscribeEvents(handlers: {
     ),
     listen<{ id: string }>("profile-applied", (e) =>
       handlers.onProfileApplied(e.payload.id),
+    ),
+    listen<{ levels: Record<string, number> }>("levels", (e) =>
+      handlers.onLevels(e.payload.levels),
+    ),
+    listen<{ quick_switch: QuickSwitchDevices }>("quick-switch", (e) =>
+      handlers.onQuickSwitch(e.payload.quick_switch),
+    ),
+    listen<{ excluded_apps: ExcludedAppInfo[] }>("excluded-apps", (e) =>
+      handlers.onExcludedApps(e.payload.excluded_apps),
     ),
   ];
   return () => {

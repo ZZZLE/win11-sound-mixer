@@ -1,5 +1,5 @@
 import { useI18n } from "@/lib/useI18n";
-import type React from "react";
+import { useState, type DragEvent } from "react";
 import {
   AudioLines,
   AlertTriangle,
@@ -7,12 +7,14 @@ import {
   Pin,
   Settings,
   ChevronDown,
+  ArrowDownNarrowWide,
+  ArrowUpNarrowWide,
   List,
   LayoutGrid,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useStore, visibleApps } from "@/lib/store";
+import { useStore, visibleApps, reorderCustomOrder } from "@/lib/store";
 import type { SortMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -31,24 +33,71 @@ function SORT_OPTIONS(t: (s: string) => string): MenuOption[] { return [
   { value: "name", label: t("Application Name"), hint: t("Alphabetical order") },
   { value: "volume", label: t("Volume"), hint: t("Loudest first") },
   { value: "recently-active", label: t("Recently Active"), hint: t("Last played first") },
+  { value: "custom", label: t("Custom"), hint: t("Drag to reorder") },
 ];
 }
 
 export function MixerPage() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const apps = useStore((s) => s.apps);
   const search = useStore((s) => s.search);
   const setSearch = useStore((s) => s.setSearch);
   const sort = useStore((s) => s.settings.sort);
   const setSort = useStore((s) => s.setSort);
+  const sortDir = useStore((s) => s.settings.sort_dir ?? "desc");
+  const customOrder = useStore((s) => s.settings.custom_order ?? []);
+  const setSortDir = useStore((s) => s.setSortDir);
+  const setCustomOrder = useStore((s) => s.setCustomOrder);
   const gridView = useStore((s) => s.settings.grid_view);
   const patchSettings = useStore((s) => s.patchSettings);
   const pinned = useStore((s) => s.pinned);
   const setPinned = useStore((s) => s.setPinned);
   const setPage = useStore((s) => s.setPage);
   const refresh = useStore((s) => s.refresh);
+  const playingIdsKey = useStore((s) =>
+    Object.keys(s.levels)
+      .filter((k) => k !== "__master" && s.levels[k] > 0.004)
+      .sort()
+      .join("|"),
+  );
+  const playingIds = playingIdsKey ? playingIdsKey.split("|") : [];
 
-  const visible = visibleApps(apps, search, sort);
+  const visible = visibleApps(
+    apps,
+    search,
+    sort,
+    sortDir,
+    customOrder,
+    playingIds,
+  );
+  const reorderable = sort === "custom";
+  const [dragExe, setDragExe] = useState<string | null>(null);
+  const [overExe, setOverExe] = useState<string | null>(null);
+
+  const handleDragStart = (exe: string) => {
+    setDragExe(exe);
+    setOverExe(null);
+  };
+  const handleDragEnd = () => {
+    setDragExe(null);
+    setOverExe(null);
+  };
+  const handleDragOver = (e: DragEvent<HTMLDivElement>, exe: string) => {
+    if (!dragExe || dragExe === exe) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (overExe !== exe) setOverExe(exe);
+  };
+  const handleDrop = (e: DragEvent<HTMLDivElement>, targetExe: string) => {
+    e.preventDefault();
+    if (dragExe && dragExe !== targetExe) {
+      setCustomOrder(
+        reorderCustomOrder(apps, customOrder, dragExe, targetExe),
+      );
+    }
+    setDragExe(null);
+    setOverExe(null);
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -114,8 +163,33 @@ export function MixerPage() {
               options={SORT_OPTIONS(t)}
               onSelect={(v) => setSort(v as SortMode)}
               label={t("Sort by")}
-              className="w-48"
+              className="w-44"
             />
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className="h-8 w-8 shrink-0 border-border/80 bg-elevated/50 hover:bg-elevated"
+              disabled={sort === "custom"}
+              aria-label={
+                sortDir === "asc"
+                  ? t("Sort ascending")
+                  : t("Sort descending")
+              }
+              title={
+                sort === "custom"
+                  ? t("Drag to reorder")
+                  : sortDir === "asc"
+                    ? t("Sort ascending")
+                    : t("Sort descending")
+              }
+              onClick={() => setSortDir(sortDir === "asc" ? "desc" : "asc")}
+            >
+              {sortDir === "asc" ? (
+                <ArrowUpNarrowWide className="h-4 w-4" />
+              ) : (
+                <ArrowDownNarrowWide className="h-4 w-4" />
+              )}
+            </Button>
             <div className="flex items-center rounded-lg border border-border/70 bg-card p-0.5">
               <Button
                 variant={!gridView ? "secondary" : "ghost"}
@@ -147,13 +221,33 @@ export function MixerPage() {
           {gridView ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 pb-2">
               {visible.map((app) => (
-                <AppCard key={app.id} app={app} />
+                <AppCard
+                  key={app.id}
+                  app={app}
+                  reorderable={reorderable}
+                  dragging={dragExe === app.exe}
+                  dragOver={overExe === app.exe}
+                  onDragStart={() => handleDragStart(app.exe)}
+                  onDragEnd={handleDragEnd}
+                  onDragOver={(e) => handleDragOver(e, app.exe)}
+                  onDrop={(e) => handleDrop(e, app.exe)}
+                />
               ))}
             </div>
           ) : (
             <div className="space-y-1.5 pb-2">
               {visible.map((app) => (
-                <AppRow key={app.id} app={app} />
+                <AppRow
+                  key={app.id}
+                  app={app}
+                  reorderable={reorderable}
+                  dragging={dragExe === app.exe}
+                  dragOver={overExe === app.exe}
+                  onDragStart={() => handleDragStart(app.exe)}
+                  onDragEnd={handleDragEnd}
+                  onDragOver={(e) => handleDragOver(e, app.exe)}
+                  onDrop={(e) => handleDrop(e, app.exe)}
+                />
               ))}
             </div>
           )}
@@ -161,7 +255,10 @@ export function MixerPage() {
 
         {apps.length > 0 && (
           <div className="mt-3 text-[11.5px] text-muted-foreground">
-            Showing {visible.length} of {apps.length} applications
+            {tf("Showing {visible} of {total} applications", {
+              visible: visible.length,
+              total: apps.length,
+            })}
           </div>
         )}
       </div>
@@ -187,7 +284,7 @@ function OutputDeviceCard() {
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-medium">{t("No output devices found")}</div>
           <div className="text-[11.5px] text-muted-foreground">
-            Plug something in and refresh.
+            {t("Plug something in and refresh.")}
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={refresh}>
@@ -238,17 +335,13 @@ function MasterSection() {
   const safety = useStore((s) => s.safety);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
   const nightActive = useStore((s) => s.nightActive);
+  const masterPeak = useStore((s) => s.levels["__master"] ?? 0);
 
   const limit = Math.min(
     defaultDeviceId ? (safety.device_limits[defaultDeviceId] ?? 100) : 100,
     100,
   );
   const cap = nightActive ? Math.min(limit, safety.night.max_volume) : limit;
-
-  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const delta = e.deltaY < 0 ? 4 : -4;
-    setMasterVolume(master.volume + delta);
-  };
 
   return (
     <div className="flex h-[64px] flex-col justify-between rounded-xl border border-border/70 bg-card px-3.5 py-2.5">
@@ -263,13 +356,14 @@ function MasterSection() {
             <Volume2 className="h-3.5 w-3.5" />
           )}
         </span>
-        <div className="min-w-0 flex-1" onWheel={onWheel}>
+        <div className="min-w-0 flex-1">
           <VolumeSlider
             value={[master.volume]}
             min={0}
             max={cap}
             step={1}
             muted={master.mute}
+            peak={masterPeak}
             onValueChange={(v) => setMasterVolume(v[0])}
           />
         </div>
@@ -288,32 +382,34 @@ function MasterSection() {
 }
 
 function NoAppsEmpty() {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-elevated text-muted-foreground">
         <AudioLines className="h-6 w-6" />
       </div>
       <h3 className="mt-4 text-[15px] font-semibold">
-        No apps are playing audio
+        {t("No apps playing audio")}
       </h3>
       <p className="mt-1 max-w-60 text-[12.5px] text-muted-foreground">
-        Start playing something and it will appear here.
+        {t("They will appear here when they make sound.")}
       </p>
     </div>
   );
 }
 
 function SearchEmpty({ query }: { query: string }) {
+  const { t, tf } = useI18n();
   return (
     <div className="flex flex-col items-center justify-center py-14 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-elevated text-muted-foreground">
         <AudioLines className="h-5 w-5 opacity-40" />
       </div>
       <h3 className="mt-3 text-[14.5px] font-semibold">
-        No apps match “{query}”
+        {tf("No apps match “{query}”", { query })}
       </h3>
       <p className="mt-1 text-[12.5px] text-muted-foreground">
-        Try a different name, like &quot;spotify&quot;.
+        {t("Try a different name, like \"spotify\".")}
       </p>
     </div>
   );
