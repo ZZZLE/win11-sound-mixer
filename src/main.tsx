@@ -54,7 +54,13 @@ function Root() {
 
     const onHashChange = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
+    // Suppress the native WebView2 context menu (Chinese "返回/刷新/另存为/打印" etc.)
+    const onContextMenu = (e: MouseEvent) => e.preventDefault();
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("contextmenu", onContextMenu);
+    };
   }, []);
 
   let content = <App />;

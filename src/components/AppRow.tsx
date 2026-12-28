@@ -84,7 +84,7 @@ export const AppRow = memo(function AppRow({ app }: { app: AppInfo }) {
         className="hidden w-[124px] shrink-0 lg:inline-flex"
         header={{
           title: t("Output device"),
-          subtitle: `${app.display_name} · choose where this plays`,
+          subtitle: `${app.display_name} · ${t("Choose where this plays")}`,
         }}
       />
     </div>
@@ -136,7 +136,7 @@ export const AppCard = memo(function AppCard({ app }: { app: AppInfo }) {
           className="w-full"
           header={{
             title: t("Output device"),
-            subtitle: `${app.display_name} · choose where this plays`,
+            subtitle: `${app.display_name} · ${t("Choose where this plays")}`,
           }}
         />
       </div>

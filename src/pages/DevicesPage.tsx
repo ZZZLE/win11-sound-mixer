@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { VolumeSlider } from "@/components/ui/slider";
 
 export function DevicesPage() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const devices = useStore((s) => s.devices);
   const apps = useStore((s) => s.apps);
   const icons = useStore((s) => s.icons);
@@ -46,7 +46,7 @@ export function DevicesPage() {
               onClick={refresh}
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Refresh devices
+              {t("Refresh devices")}
             </Button>
           }
         />
@@ -58,7 +58,7 @@ export function DevicesPage() {
             <Route className="h-3.5 w-3.5 text-muted-foreground" />
             <h2 className="text-[13px] font-semibold">{t("App routing")}</h2>
             <span className="truncate pl-1 text-[11.5px] text-muted-foreground">
-              Send each app to any output. Volume is remembered per device.
+              {t("Send each app to any output. Volume is remembered per device.")}
             </span>
           </div>
           {apps.length === 0 && (
@@ -93,7 +93,7 @@ export function DevicesPage() {
                   className="w-48"
                   header={{
                     title: t("Route app"),
-                    subtitle: `Where ${app.display_name} should play`,
+                    subtitle: tf("Where {name} should play", { name: app.display_name }),
                   }}
                 />
               </div>
@@ -106,7 +106,7 @@ export function DevicesPage() {
             <Star className="h-3.5 w-3.5 text-muted-foreground" />
             <h2 className="text-[13px] font-semibold">{t("Devices")}</h2>
             <span className="truncate pl-1 text-[11.5px] text-muted-foreground">
-              Change the default output or set a maximum volume per device.
+              {t("Change the default output or set a maximum volume per device.")}
             </span>
           </div>
           {devices.length === 0 && (
@@ -173,7 +173,7 @@ export function DevicesPage() {
                         onClick={() => setLimit(d.id, 100)}
                         className="mt-1 text-[11px] text-primary hover:underline"
                       >
-                        Remove limit
+                        {t("Remove limit")}
                       </button>
                     )}
                   </div>
@@ -181,7 +181,7 @@ export function DevicesPage() {
                   {nightCapped && (
                     <div className="mt-2.5 flex items-center gap-1.5 rounded-md bg-indigo-500/10 px-2 py-1.5 text-[11px] text-indigo-300">
                       <Moon className="h-3 w-3" />
-                      Night quiet hours: max {Math.round(safety.night.max_volume)}%
+                      {tf("Night quiet hours: max {max}%", { max: Math.round(safety.night.max_volume) })}
                     </div>
                   )}
 
@@ -193,7 +193,7 @@ export function DevicesPage() {
                       onClick={() => setDefaultDevice(d.id)}
                     >
                       <Star className="h-3 w-3" />
-                      Set as default
+                      {t("Set as default")}
                     </Button>
                   )}
                 </div>

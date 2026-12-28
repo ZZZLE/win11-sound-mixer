@@ -162,7 +162,7 @@ function Card({
 }
 
 export function ShortcutsPage() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const shortcuts = useStore((s) => s.shortcuts);
   const updateShortcuts = useStore((s) => s.updateShortcuts);
   const [recording, setRecording] = useState<string | null>(null);
@@ -186,7 +186,7 @@ export function ShortcutsPage() {
       );
       if (used) {
         setError(
-          `${displayKeys(keys).join(" ")} is already assigned to another shortcut.`,
+          tf("{keys} is already assigned to another shortcut.", { keys: displayKeys(keys).join(" ") }),
         );
         setTimeout(() => setError(null), 2800);
         setRecording(null);
@@ -271,7 +271,7 @@ export function ShortcutsPage() {
                       onClick={() => setRecording(b.action)}
                       disabled={!b.enabled}
                       className="flex h-8 shrink-0 items-center gap-1 rounded-md px-1 transition-colors hover:bg-accent disabled:opacity-40"
-                      title={`Record a new shortcut for ${meta.label}`}
+                      title={tf("Record a new shortcut for {label}", { label: meta.label })}
                     >
                       {displayKeys(b.keys).map((k) => (
                         <kbd key={k} className="kbd">
@@ -284,7 +284,7 @@ export function ShortcutsPage() {
                   <Switch
                     checked={b.enabled}
                     onCheckedChange={(v) => toggleEnabled(b.action, v)}
-                    aria-label={`Toggle ${meta.label}`}
+                    aria-label={tf("Toggle {label}", { label: meta.label })}
                   />
                 </div>
               );
@@ -293,7 +293,7 @@ export function ShortcutsPage() {
 
           <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-3">
             <p className="text-[11.5px] text-muted-foreground">
-              Tip: a shortcut needs at least one modifier (Ctrl, Alt, Win…).
+              {t("Tip: A shortcut needs at least one modifier (Ctrl, Alt, Win...).")}
             </p>
             <Button
               variant="outline"
@@ -302,7 +302,7 @@ export function ShortcutsPage() {
               onClick={resetDefaults}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset defaults
+              {t("Reset defaults")}
             </Button>
           </div>
         </Card>
@@ -316,21 +316,19 @@ export function ShortcutsPage() {
               <span className="text-primary">•</span>
               <span>
                 <span className="kbd mr-1 align-middle">{t("Ctrl Alt M")}</span>
-                toggles the compact Quick Mixer overlay — always on top, ready in
-                a keystroke.
+                {t("toggles the compact Quick Mixer overlay — always on top, ready in a keystroke.")}
               </span>
             </li>
             <li className="flex gap-2">
               <span className="text-primary">•</span>
               <span>
-                Volume shortcuts step by 5%, so a quick press is never dramatic.
+                {t("Volume shortcuts step by 5%, so a quick press is never dramatic.")}
               </span>
             </li>
             <li className="flex gap-2">
               <span className="text-primary">•</span>
               <span>
-                Shortcuts are registered when you change them — no restart
-                needed.
+                {t("Shortcuts are registered when you change them — no restart needed.")}
               </span>
             </li>
           </ul>

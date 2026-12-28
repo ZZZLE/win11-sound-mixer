@@ -72,7 +72,7 @@ function QuickRow({ app }: { app: AppInfo }) {
         className="h-6 w-6 shrink-0 p-0 border-none bg-transparent hover:bg-accent/80 text-muted-foreground hover:text-foreground"
         header={{
           title: t("Select Output Device"),
-          subtitle: `${app.display_name} · Routing`,
+          subtitle: `${app.display_name} · ${t("Routing")}`,
         }}
       />
 

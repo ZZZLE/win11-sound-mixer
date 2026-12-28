@@ -29,7 +29,7 @@ export function ProfileEditor({
   onClose: () => void;
   onSave: (p: Profile) => void;
 }) {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const apps = useStore((s) => s.apps);
   const icons = useStore((s) => s.icons);
 
@@ -136,7 +136,7 @@ export function ProfileEditor({
                 onSelect={setDevice}
                 className="w-[180px]"
                 showFooter={false}
-                header={{ title: t("Output device"), subtitle: "Send this profile's audio here" }}
+                header={{ title: t("Output device"), subtitle: t("Send this profile's audio here") }}
               />
             </div>
           </div>
@@ -234,7 +234,7 @@ export function ProfileEditor({
                     <Switch
                       checked={included}
                       onCheckedChange={() => toggleInclude(exe)}
-                      aria-label={`Include ${appName(exe)}`}
+                      aria-label={tf("Include {name}", { name: appName(exe) })}
                     />
                   </div>
                 );
@@ -249,7 +249,7 @@ export function ProfileEditor({
           </Button>
           <Button
             size="sm"
-            onClick={() => onSave({ ...draft, name: draft.name.trim() || "My mix" })}
+            onClick={() => onSave({ ...draft, name: draft.name.trim() || t("My mix") })}
           >
             <Plus className="h-3.5 w-3.5" />
             Save profile

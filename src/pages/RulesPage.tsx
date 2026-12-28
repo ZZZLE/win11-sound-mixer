@@ -21,23 +21,24 @@ function actionName(
   deviceName: (id: string | null) => string,
   profileName: (id: string) => string,
   t: (s: string) => string,
+  tf: (s: string, vars: Record<string, string | number>) => string,
 ) {
   switch (a.kind) {
     case "set_volume":
-      return `Volume → ${Math.round(Number(a.value))}%`;
+      return tf("Volume → {pct}%", { pct: Math.round(Number(a.value)) });
     case "set_mute":
-      return a.value === "true" ? "Mute" : "Unmute";
+      return t(a.value === "true" ? "Mute" : "Unmute");
     case "set_device":
-      return `Output → ${deviceName(a.value) || t("Default")}`;
+      return tf("Output → {name}", { name: deviceName(a.value) || t("Default") });
     case "activate_profile":
-      return `Profile → ${profileName(a.value)}`;
+      return tf("Profile → {name}", { name: profileName(a.value) });
     default:
       return a.kind;
   }
 }
 
 export function RulesPage() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const rules = useStore((s) => s.rules);
   const updateRules = useStore((s) => s.updateRules);
   const devices = useStore((s) => s.devices);
@@ -77,7 +78,7 @@ export function RulesPage() {
               onClick={() => setEditing(newRule())}
             >
               <Plus className="h-3.5 w-3.5" />
-              Add rule
+              {t("Add rule")}
             </Button>
           }
         />
@@ -91,8 +92,7 @@ export function RulesPage() {
             </div>
             <h3 className="mt-4 text-[15px] font-semibold">{t("No rules yet")}</h3>
             <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">
-              Example: “When Discord starts, set its volume to 75% and route it
-              to Headphones.”
+              {t("Example: “When Discord starts, set its volume to 75% and route it to Headphones.”")}
             </p>
             <Button
               size="sm"
@@ -100,7 +100,7 @@ export function RulesPage() {
               onClick={() => setEditing(newRule())}
             >
               <Plus className="h-3.5 w-3.5" />
-              Create your first rule
+              {t("Create your first rule")}
             </Button>
           </div>
         )}
@@ -147,7 +147,7 @@ export function RulesPage() {
                     {r.actions.map((a, i) => (
                       <span key={i} className="flex items-center gap-1">
                         <span className="rounded-md border border-border/70 bg-elevated/60 px-1.5 py-0.5 text-[11.5px] text-foreground/90">
-                          {KIND_LABEL[a.kind]}: {actionName(a, deviceName, profileName, t)}
+                          {t(KIND_LABEL[a.kind])}: {actionName(a, deviceName, profileName, t, tf)}
                         </span>
                         {i < r.actions.length - 1 && (
                           <span className="text-[10px] text-muted-foreground">{t("AND")}</span>

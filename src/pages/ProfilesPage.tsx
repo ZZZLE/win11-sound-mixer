@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input";
 const EMOJIS = ["🎮", "💼", "🎵", "🎬", "🏠", "📻", "🧘", "🔴"];
 
 export function ProfilesPage() {
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const profiles = useStore((s) => s.profiles);
   const updateProfiles = useStore((s) => s.updateProfiles);
   const applyProfile = useStore((s) => s.applyProfile);
@@ -36,7 +36,7 @@ export function ProfilesPage() {
 
   const [captureOpen, setCaptureOpen] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
-  const [name, setName] = useState("My mix");
+  const [name, setName] = useState(t("My mix"));
   const [emoji, setEmoji] = useState("🎮");
 
   const remove = (id: string) => {
@@ -47,15 +47,15 @@ export function ProfilesPage() {
     const copy: Profile = {
       ...p,
       id: `p-${Date.now()}`,
-      name: `${p.name} copy`,
+      name: tf("{name} copy", { name: p.name }),
     };
     updateProfiles([copy, ...profiles]);
   };
 
   const create = async () => {
-    await captureCurrentProfile(name.trim() || "My mix", emoji);
+    await captureCurrentProfile(name.trim() || t("My mix"), emoji);
     setCaptureOpen(false);
-    setName("My mix");
+    setName(t("My mix"));
   };
 
   return (
@@ -71,7 +71,7 @@ export function ProfilesPage() {
               onClick={() => setCaptureOpen(true)}
             >
               <Plus className="h-3.5 w-3.5" />
-              Capture current mix
+              {t("Capture current mix")}
             </Button>
           }
         />
@@ -105,8 +105,7 @@ export function ProfilesPage() {
             </div>
             <h3 className="mt-4 text-[15px] font-semibold">{t("No profiles yet")}</h3>
             <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">
-              Set the perfect volumes once, then switch between Gaming, Work and
-              Music with a single click.
+              {t("Set the perfect volumes once, then switch between Gaming, Work and Music with a single click.")}
             </p>
             <Button
               size="sm"
@@ -114,7 +113,7 @@ export function ProfilesPage() {
               onClick={() => setCaptureOpen(true)}
             >
               <Plus className="h-3.5 w-3.5" />
-              Capture current mix
+              {t("Capture current mix")}
             </Button>
           </div>
         )}
@@ -143,9 +142,9 @@ export function ProfilesPage() {
                     </div>
                     <div className="text-[11.5px] text-muted-foreground">
                       {p.apps.length} app{p.apps.length === 1 ? "" : "s"}
-                      {p.device_id ? " · custom output" : ""}
+                      {p.device_id ? t("custom output") ? ` · ${t("custom output")}` : "" : ""}
                       {p.master_volume != null
-                        ? ` · master ${Math.round(p.master_volume)}%`
+                        ? tf(" · master {pct}%", { pct: Math.round(p.master_volume) })
                         : ""}
                     </div>
                   </div>
@@ -218,13 +217,12 @@ export function ProfilesPage() {
         <DialogContent className="max-w-sm">
           <DialogTitle>{t("Save current mix as a profile")}</DialogTitle>
           <DialogDescription>
-            Everything that is playing right now is captured, ready to restore
-            later with one click.
+            {t("Everything that is playing right now is captured, ready to restore later with one click.")}
           </DialogDescription>
           <div className="mt-4 space-y-3">
             <div>
               <label className="mb-1 block text-[12px] text-muted-foreground">
-                Name
+                {t("Name")}
               </label>
               <Input
                 value={name}
@@ -236,7 +234,7 @@ export function ProfilesPage() {
             </div>
             <div>
               <label className="mb-1 block text-[12px] text-muted-foreground">
-                Icon
+                {t("Icon")}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {EMOJIS.map((e) => (

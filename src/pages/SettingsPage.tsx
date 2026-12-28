@@ -427,8 +427,7 @@ export function SettingsPage() {
         >
           <div className="flex items-center justify-between gap-3">
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              Example: Spotify at 45% on Speakers, 72% on Headphones. Switch the
-              output and Spotify follows automatically.
+              {t("Example: Spotify at 45% on Speakers, 72% on Headphones. Switch the output and Spotify follows automatically.")}
             </p>
             <Button
               variant="outline"
