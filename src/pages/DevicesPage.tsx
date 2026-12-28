@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { RefreshCw, Star, Route, Moon } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { VolumeSlider } from "@/components/ui/slider";
 
 export function DevicesPage() {
+  const { t } = useI18n();
   const devices = useStore((s) => s.devices);
   const apps = useStore((s) => s.apps);
   const icons = useStore((s) => s.icons);
@@ -34,8 +36,8 @@ export function DevicesPage() {
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-6 pb-3 pt-[18px]">
         <PageHeader
-          title="Devices"
-          subtitle="Output hardware, routing, and safety limits."
+          title={t("Devices")}
+          subtitle={t("Output hardware, routing, and safety limits.")}
           right={
             <Button
               variant="outline"
@@ -54,7 +56,7 @@ export function DevicesPage() {
         <section>
           <div className="mb-2 flex items-center gap-2">
             <Route className="h-3.5 w-3.5 text-muted-foreground" />
-            <h2 className="text-[13px] font-semibold">App routing</h2>
+            <h2 className="text-[13px] font-semibold">{t("App routing")}</h2>
             <span className="truncate pl-1 text-[11.5px] text-muted-foreground">
               Send each app to any output. Volume is remembered per device.
             </span>
@@ -90,7 +92,7 @@ export function DevicesPage() {
                   onSelect={(devId) => setAppDevice(app.id, devId)}
                   className="w-48"
                   header={{
-                    title: "Route app",
+                    title: t("Route app"),
                     subtitle: `Where ${app.display_name} should play`,
                   }}
                 />
@@ -102,7 +104,7 @@ export function DevicesPage() {
         <section>
           <div className="mb-2 flex items-center gap-2">
             <Star className="h-3.5 w-3.5 text-muted-foreground" />
-            <h2 className="text-[13px] font-semibold">Devices</h2>
+            <h2 className="text-[13px] font-semibold">{t("Devices")}</h2>
             <span className="truncate pl-1 text-[11.5px] text-muted-foreground">
               Change the default output or set a maximum volume per device.
             </span>
@@ -142,7 +144,7 @@ export function DevicesPage() {
                         <span className="truncate text-[13px] font-semibold leading-tight">
                           {d.name}
                         </span>
-                        {isDefault && <Badge variant="accent">Default</Badge>}
+                        {isDefault && <Badge variant="accent">{t("Default")}</Badge>}
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground leading-tight">
                         <span className="truncate">{d.description}</span>
@@ -154,9 +156,9 @@ export function DevicesPage() {
 
                   <div className="mt-3.5">
                     <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
-                      <span>Maximum volume</span>
+                      <span>{t("Maximum volume")}</span>
                       <span className="font-medium tabular-nums">
-                        {limit < 100 ? `${Math.round(limit)}%` : "No limit"}
+                        {limit < 100 ? `${Math.round(limit)}%` : t("No limit")}
                       </span>
                     </div>
                     <VolumeSlider

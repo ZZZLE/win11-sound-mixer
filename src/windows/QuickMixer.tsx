@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useEffect, useState } from "react";
 import {
   AudioLines,
@@ -44,6 +45,7 @@ function IconBtn({
 }
 
 function QuickRow({ app }: { app: AppInfo }) {
+  const { t } = useI18n();
   const icons = useStore((s) => s.icons);
   const setAppVolume = useStore((s) => s.setAppVolume);
   const toggleAppMute = useStore((s) => s.toggleAppMute);
@@ -69,7 +71,7 @@ function QuickRow({ app }: { app: AppInfo }) {
         align="start"
         className="h-6 w-6 shrink-0 p-0 border-none bg-transparent hover:bg-accent/80 text-muted-foreground hover:text-foreground"
         header={{
-          title: "Select Output Device",
+          title: t("Select Output Device"),
           subtitle: `${app.display_name} · Routing`,
         }}
       />
@@ -103,6 +105,7 @@ function QuickRow({ app }: { app: AppInfo }) {
 }
 
 export function QuickMixer() {
+  const { t } = useI18n();
   const init = useStore((s) => s.init);
   const apps = useStore((s) => s.apps);
   const master = useStore((s) => s.master);
@@ -145,13 +148,13 @@ export function QuickMixer() {
       >
         <img
           src="/app-icon.png"
-          alt="Mixero"
+          alt={t("Mixero")}
           className="h-4 w-4 rounded-[3px] object-contain select-none pointer-events-none"
         />
-        <span className="text-[13px] font-semibold tracking-tight">Mixero</span>
+        <span className="text-[13px] font-semibold tracking-tight">{t("Mixero")}</span>
         <div className="ml-auto flex items-center gap-1">
           <IconBtn
-            label={pinned ? "Unpin" : "Keep on top"}
+            label={pinned ? t("Unpin") : t("Keep on top")}
             active={pinned}
             onClick={togglePin}
           >
@@ -161,7 +164,7 @@ export function QuickMixer() {
               <Pin className="h-3.5 w-3.5" />
             )}
           </IconBtn>
-          <IconBtn label="Close" onClick={() => void api.hideQuickMixer()}>
+          <IconBtn label={t("Close")} onClick={() => void api.hideQuickMixer()}>
             <X className="h-3.5 w-3.5" />
           </IconBtn>
         </div>
@@ -232,7 +235,7 @@ export function QuickMixer() {
         >
           <div className="flex items-center gap-1.5">
             <AudioLines className="h-3.5 w-3.5 text-primary" />
-            <span>Open Full Mixer</span>
+            <span>{t("Open Full Mixer")}</span>
           </div>
           <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
         </button>

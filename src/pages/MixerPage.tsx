@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import type React from "react";
 import {
   AudioLines,
@@ -25,14 +26,16 @@ import { VolumeSlider } from "@/components/ui/slider";
 import { MuteButton } from "@/components/MuteButton";
 import { Button } from "@/components/ui/button";
 
-const SORT_OPTIONS: MenuOption[] = [
-  { value: "currently-playing", label: "Currently Playing", hint: "Active apps first" },
-  { value: "name", label: "Application Name", hint: "Alphabetical order" },
-  { value: "volume", label: "Volume", hint: "Loudest first" },
-  { value: "recently-active", label: "Recently Active", hint: "Last played first" },
+function SORT_OPTIONS(t: (s: string) => string): MenuOption[] { return [
+  { value: "currently-playing", label: t("Currently Playing"), hint: t("Active apps first") },
+  { value: "name", label: t("Application Name"), hint: t("Alphabetical order") },
+  { value: "volume", label: t("Volume"), hint: t("Loudest first") },
+  { value: "recently-active", label: t("Recently Active"), hint: t("Last played first") },
 ];
+}
 
 export function MixerPage() {
+  const { t } = useI18n();
   const apps = useStore((s) => s.apps);
   const search = useStore((s) => s.search);
   const setSearch = useStore((s) => s.setSearch);
@@ -53,7 +56,7 @@ export function MixerPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-[22px] font-bold tracking-tight text-foreground">
-              Mixer
+              {t("Mixer")}
             </h1>
             <p className="text-[12.5px] text-muted-foreground">
               Control your audio environment
@@ -63,8 +66,8 @@ export function MixerPage() {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Refresh"
-              title="Refresh audio"
+              aria-label={t("Refresh")}
+              title={t("Refresh audio")}
               onClick={refresh}
             >
               <RefreshCw className="h-4 w-4 text-muted-foreground" />
@@ -72,8 +75,8 @@ export function MixerPage() {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Keep on top"
-              title={pinned ? "Unpin on top" : "Keep on top"}
+              aria-label={t("Keep on top")}
+              title={pinned ? t("Unpin on top") : t("Keep on top")}
               className={cn(pinned && "text-primary hover:text-primary")}
               onClick={() => setPinned(!pinned)}
             >
@@ -82,8 +85,8 @@ export function MixerPage() {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Settings"
-              title="Settings"
+              aria-label={t("Settings")}
+              title={t("Settings")}
               onClick={() => setPage("settings")}
             >
               <Settings className="h-4 w-4 text-muted-foreground" />
@@ -102,15 +105,15 @@ export function MixerPage() {
           <SearchInput
             value={search}
             onChange={setSearch}
-            placeholder="Search applications..."
+            placeholder={t("Search applications...")}
             className="w-64"
           />
           <div className="flex items-center gap-2">
             <MenuSelect
               value={sort}
-              options={SORT_OPTIONS}
+              options={SORT_OPTIONS(t)}
               onSelect={(v) => setSort(v as SortMode)}
-              label="Sort by"
+              label={t("Sort by")}
               className="w-48"
             />
             <div className="flex items-center rounded-lg border border-border/70 bg-card p-0.5">
@@ -118,7 +121,7 @@ export function MixerPage() {
                 variant={!gridView ? "secondary" : "ghost"}
                 size="icon-xs"
                 className="h-7 w-7 rounded-md"
-                aria-label="List view"
+                aria-label={t("List view")}
                 onClick={() => patchSettings({ grid_view: false })}
               >
                 <List className="h-3.5 w-3.5" />
@@ -127,7 +130,7 @@ export function MixerPage() {
                 variant={gridView ? "secondary" : "ghost"}
                 size="icon-xs"
                 className="h-7 w-7 rounded-md"
-                aria-label="Grid view"
+                aria-label={t("Grid view")}
                 onClick={() => patchSettings({ grid_view: true })}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -167,6 +170,7 @@ export function MixerPage() {
 }
 
 function OutputDeviceCard() {
+  const { t } = useI18n();
   const devices = useStore((s) => s.devices);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
   const setDefaultDevice = useStore((s) => s.setDefaultDevice);
@@ -181,14 +185,14 @@ function OutputDeviceCard() {
       <div className="flex h-[76px] items-center gap-3 rounded-xl border border-dashed border-border bg-card px-4">
         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium">No output devices found</div>
+          <div className="text-[13px] font-medium">{t("No output devices found")}</div>
           <div className="text-[11.5px] text-muted-foreground">
             Plug something in and refresh.
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={refresh}>
           <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
+          {t("Refresh")}
         </Button>
       </div>
     );
@@ -202,7 +206,7 @@ function OutputDeviceCard() {
       }}
       align="start"
       header={{
-        title: "Select Output Device",
+        title: t("Select Output Device"),
       }}
     >
       <div className="group flex h-[64px] items-center gap-3 rounded-xl border border-border/70 bg-card px-3.5 transition-colors hover:border-border hover:bg-elevated/40 cursor-pointer">
@@ -211,7 +215,7 @@ function OutputDeviceCard() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-[10.5px] font-medium leading-none text-muted-foreground">
-            Output Device
+            {t("Output Device")}
           </div>
           <div className="mt-1 truncate text-[13.5px] font-semibold leading-tight text-foreground">
             {device.name}

@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import * as React from "react";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,7 @@ const VolumeSlider = React.forwardRef<
       <SliderPrimitive.Track className={cn("vol-slider-track", trackClassName)}>
         <SliderPrimitive.Range className="vol-slider-range" />
       </SliderPrimitive.Track>
-      <SliderPrimitive.Thumb className="vol-slider-thumb" aria-label="Volume" />
+      <SliderPrimitive.Thumb className="vol-slider-thumb" aria-label={t("Volume")} />
     </SliderPrimitive.Root>
   );
 });

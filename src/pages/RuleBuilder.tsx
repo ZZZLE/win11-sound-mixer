@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState } from "react";
 import { Plus, Trash2, Workflow } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -15,17 +16,19 @@ import { VolumeSlider } from "@/components/ui/slider";
 import { DevicePicker } from "@/components/DevicePicker";
 import { MenuSelect, type MenuOption } from "@/components/controls";
 
-const KINDS: MenuOption[] = [
-  { value: "set_volume", label: "Set volume" },
-  { value: "set_mute", label: "Set mute" },
-  { value: "set_device", label: "Set output" },
-  { value: "activate_profile", label: "Activate profile" },
+function KINDS(t: (s: string) => string): MenuOption[] { return [
+  { value: "set_volume", label: t("Set volume") },
+  { value: "set_mute", label: t("Set mute") },
+  { value: "set_device", label: t("Set output") },
+  { value: "activate_profile", label: t("Activate profile") },
 ];
+}
 
-const TRIGGER_KINDS: MenuOption[] = [
-  { value: "app_start", label: "App starts" },
-  { value: "device_connect", label: "Device connects" },
+function TRIGGER_KINDS(t: (s: string) => string): MenuOption[] { return [
+  { value: "app_start", label: t("App starts") },
+  { value: "device_connect", label: t("Device connects") },
 ];
+}
 
 export function RuleBuilder({
   rule,
@@ -36,6 +39,7 @@ export function RuleBuilder({
   onClose: () => void;
   onSave: (r: Rule) => void;
 }) {
+  const { t } = useI18n();
   const apps = useStore((s) => s.apps);
   const devices = useStore((s) => s.devices);
   const profiles = useStore((s) => s.profiles);
@@ -92,8 +96,8 @@ export function RuleBuilder({
             align="start"
             className="h-8 w-40"
             options={[
-              { value: "true", label: "Muted" },
-              { value: "false", label: "Unmuted" },
+              { value: "true", label: t("Muted") },
+              { value: "false", label: t("Unmuted") },
             ]}
             onSelect={(v) => setAction(i, { value: v })}
           />
@@ -107,7 +111,7 @@ export function RuleBuilder({
               onSelect={(id) => setAction(i, { value: id ?? "" })}
               className="w-[190px]"
               showFooter={false}
-              header={{ title: "Output device", subtitle: "Route to this output" }}
+              header={{ title: t("Output device"), subtitle: t("Route to this output") }}
             />
             {a.value !== "" ? (
               <Button
@@ -116,7 +120,7 @@ export function RuleBuilder({
                 className="h-8 px-2 text-[11.5px] text-muted-foreground"
                 onClick={() => setAction(i, { value: "" })}
               >
-                Default
+                {t("Default")}
               </Button>
             ) : (
               <span className="text-[11.5px] text-muted-foreground">
@@ -131,7 +135,7 @@ export function RuleBuilder({
             value={a.value}
             align="start"
             className="h-8 w-48"
-            placeholder="Choose a profile…"
+            placeholder={t("Choose a profile…")}
             options={profileOptions}
             onSelect={(v) => setAction(i, { value: v })}
           />
@@ -150,7 +154,7 @@ export function RuleBuilder({
 return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-xl">
-        <DialogTitle>Automation rule</DialogTitle>
+        <DialogTitle>{t("Automation rule")}</DialogTitle>
         <DialogDescription>
           Mixero performs these actions automatically — no buttons needed.
         </DialogDescription>
@@ -166,7 +170,7 @@ return (
                 value={draft.trigger_kind}
                 align="start"
                 className="h-8 w-40"
-                options={TRIGGER_KINDS}
+                options={TRIGGER_KINDS(t)}
                 onSelect={(v) =>
                   setDraft((d) => ({
                     ...d,
@@ -182,8 +186,8 @@ return (
                 list="rule-triggers"
                 placeholder={
                   draft.trigger_kind === "app_start"
-                    ? "e.g. Spotify, Discord, Valorant"
-                    : "e.g. Headphones, Speaker name"
+                    ? t("e.g. Spotify, Discord, Valorant")
+                    : t("e.g. Headphones, Speaker name")
                 }
                 className="h-8 text-[13px]"
               />
@@ -193,7 +197,7 @@ return (
                 ))}
               </datalist>
               <span className="shrink-0 text-[12px] text-muted-foreground">
-                {draft.trigger_kind === "app_start" ? "starts" : "connects"}
+                {draft.trigger_kind === "app_start" ? t("starts") : t("connects")}
               </span>
             </div>
           </div>
@@ -216,14 +220,14 @@ return (
                     value={a.kind}
                     align="start"
                     className="h-8 w-36 shrink-0"
-                    options={KINDS}
+                    options={KINDS(t)}
                     onSelect={(v) => setAction(i, { kind: v as RuleAction["kind"] })}
                   />
                   {actionValue(a, i)}
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label="Remove action"
+                    aria-label={t("Remove action")}
                     className={cn(
                       "shrink-0 text-muted-foreground hover:text-destructive",
                       draft.actions.length === 1 && "invisible",
@@ -238,7 +242,7 @@ return (
             {draft.actions.length > 0 && (
               <div className="my-1 flex items-center gap-2 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground/80">
                 <div className="h-px w-4 bg-border" />
-                AND
+                {t("AND")}
               </div>
             )}
             <Button
@@ -248,7 +252,7 @@ return (
               onClick={addAction}
             >
               <Plus className="h-3.5 w-3.5" />
-              Add action
+              {t("Add action")}
             </Button>
           </div>
         </div>

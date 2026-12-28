@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState, useEffect } from "react";
 import {
   SlidersHorizontal,
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { DeviceIcon } from "@/components/DevicePicker";
 
 export function TrayMenu() {
+  const { t } = useI18n();
   const init = useStore((s) => s.init);
   const master = useStore((s) => s.master);
   const toggleMasterMute = useStore((s) => s.toggleMasterMute);
@@ -55,7 +57,7 @@ export function TrayMenu() {
           className="flex h-7 w-full items-center gap-2 rounded-md px-2 transition-colors hover:bg-accent hover:text-foreground text-foreground/90"
         >
           <SlidersHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
-          <span>Open Mixer</span>
+          <span>{t("Open Mixer")}</span>
         </button>
 
         <button
@@ -68,10 +70,10 @@ export function TrayMenu() {
             ) : (
               <Volume2 className="h-3.5 w-3.5 text-muted-foreground" />
             )}
-            <span>Master Mute</span>
+            <span>{t("Master Mute")}</span>
           </div>
           {master.mute && (
-            <span className="text-[10.5px] text-destructive font-normal">Muted</span>
+            <span className="text-[10.5px] text-destructive font-normal">{t("Muted")}</span>
           )}
         </button>
 
@@ -82,11 +84,11 @@ export function TrayMenu() {
           >
             <div className="flex items-center gap-2 min-w-0">
               <Speaker className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span>Output Device</span>
+              <span>{t("Output Device")}</span>
             </div>
             <div className="flex items-center gap-1 min-w-0">
               <span className="truncate max-w-24 text-[11.5px] text-muted-foreground">
-                {defaultDevice?.name ?? "Speakers"}
+                {defaultDevice?.name ?? t("Speakers")}
               </span>
               <ChevronRight
                 className={cn(
@@ -133,7 +135,7 @@ export function TrayMenu() {
           className="flex h-7 w-full items-center gap-2 rounded-md px-2 transition-colors hover:bg-accent hover:text-foreground text-foreground/90"
         >
           <Settings className="h-3.5 w-3.5 text-muted-foreground" />
-          <span>Settings</span>
+          <span>{t("Settings")}</span>
         </button>
 
         <button
@@ -141,7 +143,7 @@ export function TrayMenu() {
           className="flex h-7 w-full items-center gap-2 rounded-md px-2 transition-colors hover:bg-destructive/15 hover:text-destructive text-foreground/90"
         >
           <Power className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-          <span>Quit</span>
+          <span>{t("Quit")}</span>
         </button>
       </div>
     </div>

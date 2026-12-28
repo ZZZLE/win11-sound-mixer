@@ -1,3 +1,5 @@
+import { useI18n } from "@/lib/useI18n";
+import { t } from "@/lib/i18n";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
@@ -28,7 +30,7 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       return (
         <div className="flex h-full flex-col items-center justify-center p-4 text-center text-red-500 bg-background">
-          <div className="font-bold text-sm">UI Rendering Error</div>
+          <div className="font-bold text-sm">{t("UI Rendering Error")}</div>
           <div className="text-xs text-muted-foreground mt-2 break-all">{this.state.error}</div>
         </div>
       );
@@ -38,6 +40,7 @@ class ErrorBoundary extends React.Component<
 }
 
 function Root() {
+  const { t } = useI18n();
   const [hash, setHash] = React.useState(() => window.location.hash);
   const [label, setLabel] = React.useState<string>("");
 
@@ -64,7 +67,7 @@ function Root() {
   return (
     <ErrorBoundary>
       <TooltipProvider delayDuration={250}>
-        <React.Suspense fallback={<div className="p-4 text-white">Loading...</div>}>
+        <React.Suspense fallback={<div className="p-4 text-white">{t("Loading...")}</div>}>
           {content}
         </React.Suspense>
       </TooltipProvider>

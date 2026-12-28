@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Focus,
@@ -14,41 +15,43 @@ import { PageHeader } from "@/components/controls";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 
-const META: Record<
+function META(t: (s: string) => string): Record<
   string,
   { label: string; desc: string; icon: typeof Volume2 }
-> = {
+> {
+  return {
   open_quick: {
-    label: "Open Quick Mixer",
-    desc: "Show the floating mini mixer anywhere on screen.",
+    label: t("Open Quick Mixer"),
+    desc: t("Show the floating mini mixer anywhere on screen."),
     icon: PanelRight,
   },
   open_mixer: {
-    label: "Open Mixer",
-    desc: "Bring the main Mixero window to the front.",
+    label: t("Open Mixer"),
+    desc: t("Bring the main Mixero window to the front."),
     icon: Square,
   },
   master_up: {
-    label: "Master volume up",
-    desc: "Raise system volume by 5%.",
+    label: t("Master volume up"),
+    desc: t("Raise system volume by 5%."),
     icon: Volume2,
   },
   master_down: {
-    label: "Master volume down",
-    desc: "Lower system volume by 5%.",
+    label: t("Master volume down"),
+    desc: t("Lower system volume by 5%."),
     icon: Volume2,
   },
   master_mute: {
-    label: "Toggle master mute",
-    desc: "Mute or unmute everything at once.",
+    label: t("Toggle master mute"),
+    desc: t("Mute or unmute everything at once."),
     icon: VolumeX,
   },
   focus_toggle: {
-    label: "Toggle Focus Audio",
-    desc: "Instantly enter or leave Focus Audio mode.",
+    label: t("Toggle Focus Audio"),
+    desc: t("Instantly enter or leave Focus Audio mode."),
     icon: Focus,
   },
 };
+}
 
 const DEFAULT_BINDINGS: ShortcutBinding[] = [
   { action: "open_quick", keys: "ctrl+alt+m", enabled: true },
@@ -159,6 +162,7 @@ function Card({
 }
 
 export function ShortcutsPage() {
+  const { t } = useI18n();
   const shortcuts = useStore((s) => s.shortcuts);
   const updateShortcuts = useStore((s) => s.updateShortcuts);
   const [recording, setRecording] = useState<string | null>(null);
@@ -213,15 +217,15 @@ export function ShortcutsPage() {
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-6 pb-3 pt-[18px]">
         <PageHeader
-          title="Shortcuts"
-          subtitle="Global hotkeys that work even when Mixero is hidden."
+          title={t("Shortcuts")}
+          subtitle={t("Global hotkeys that work even when Mixero is hidden.")}
         />
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6">
         <Card
-          title="Global shortcuts"
-          desc="Registered system-wide. Click a key combo to record a new one."
+          title={t("Global shortcuts")}
+          desc={t("Registered system-wide. Click a key combo to record a new one.")}
           right={<Keyboard className="h-4 w-4 text-muted-foreground" />}
         >
           {error && (
@@ -231,7 +235,7 @@ export function ShortcutsPage() {
           )}
           <div className="space-y-0.5">
             {shortcuts.map((b) => {
-              const meta = META[b.action] ?? {
+              const meta = META(t)[b.action] ?? {
                 label: b.action,
                 desc: "",
                 icon: Keyboard,
@@ -258,7 +262,7 @@ export function ShortcutsPage() {
                     <button
                       onClick={() => setRecording(null)}
                       className="flex h-8 items-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 text-[12px] font-medium text-primary animate-pulse"
-                      title="Click to cancel"
+                      title={t("Click to cancel")}
                     >
                       Press a shortcut…
                     </button>
@@ -304,14 +308,14 @@ export function ShortcutsPage() {
         </Card>
 
         <Card
-          title="How they work"
-          desc="A quick reference for what each hotkey does."
+          title={t("How they work")}
+          desc={t("A quick reference for what each hotkey does.")}
         >
           <ul className="space-y-2 text-[12.5px] text-muted-foreground">
             <li className="flex gap-2">
               <span className="text-primary">•</span>
               <span>
-                <span className="kbd mr-1 align-middle">Ctrl Alt M</span>
+                <span className="kbd mr-1 align-middle">{t("Ctrl Alt M")}</span>
                 toggles the compact Quick Mixer overlay — always on top, ready in
                 a keystroke.
               </span>

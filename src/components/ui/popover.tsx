@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n";
 import * as React from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { X } from "lucide-react";
@@ -9,7 +10,7 @@ const PopoverAnchor = PopoverPrimitive.Anchor;
 const PopoverClose = PopoverPrimitive.Close;
 
 function PopoverHeader({
-  title = "Select Output Device",
+  title = t("Select Output Device"),
   subtitle,
   className,
 }: {

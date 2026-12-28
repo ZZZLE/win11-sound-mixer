@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState } from "react";
 import {
   Plus,
@@ -26,6 +27,7 @@ import { Input } from "@/components/ui/input";
 const EMOJIS = ["🎮", "💼", "🎵", "🎬", "🏠", "📻", "🧘", "🔴"];
 
 export function ProfilesPage() {
+  const { t } = useI18n();
   const profiles = useStore((s) => s.profiles);
   const updateProfiles = useStore((s) => s.updateProfiles);
   const applyProfile = useStore((s) => s.applyProfile);
@@ -60,8 +62,8 @@ export function ProfilesPage() {
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-6 pb-3 pt-[18px]">
         <PageHeader
-          title="Profiles"
-          subtitle="One-click audio environments."
+          title={t("Profiles")}
+          subtitle={t("One-click audio environments.")}
           right={
             <Button
               size="sm"
@@ -101,7 +103,7 @@ export function ProfilesPage() {
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-elevated">
               <Layers className="h-6 w-6 text-muted-foreground" />
             </div>
-            <h3 className="mt-4 text-[15px] font-semibold">No profiles yet</h3>
+            <h3 className="mt-4 text-[15px] font-semibold">{t("No profiles yet")}</h3>
             <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">
               Set the perfect volumes once, then switch between Gaming, Work and
               Music with a single click.
@@ -137,7 +139,7 @@ export function ProfilesPage() {
                       <span className="truncate text-[14px] font-semibold leading-tight">
                         {p.name}
                       </span>
-                      {active && <Badge variant="accent">Active</Badge>}
+                      {active && <Badge variant="accent">{t("Active")}</Badge>}
                     </div>
                     <div className="text-[11.5px] text-muted-foreground">
                       {p.apps.length} app{p.apps.length === 1 ? "" : "s"}
@@ -178,12 +180,12 @@ export function ProfilesPage() {
                     onClick={() => applyProfile(p.id)}
                   >
                     <SlidersHorizontal className="h-3 w-3" />
-                    Apply
+                    {t("Apply")}
                   </Button>
                   <Button
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Edit profile"
+                    aria-label={t("Edit profile")}
                     onClick={() => setEditing(p)}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -191,7 +193,7 @@ export function ProfilesPage() {
                   <Button
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Duplicate profile"
+                    aria-label={t("Duplicate profile")}
                     onClick={() => duplicate(p)}
                   >
                     <Copy className="h-3.5 w-3.5" />
@@ -199,7 +201,7 @@ export function ProfilesPage() {
                   <Button
                     variant="outline"
                     size="icon-sm"
-                    aria-label="Delete profile"
+                    aria-label={t("Delete profile")}
                     className="text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => remove(p.id)}
                   >
@@ -214,7 +216,7 @@ export function ProfilesPage() {
 
       <Dialog open={captureOpen} onOpenChange={setCaptureOpen}>
         <DialogContent className="max-w-sm">
-          <DialogTitle>Save current mix as a profile</DialogTitle>
+          <DialogTitle>{t("Save current mix as a profile")}</DialogTitle>
           <DialogDescription>
             Everything that is playing right now is captured, ready to restore
             later with one click.
@@ -227,7 +229,7 @@ export function ProfilesPage() {
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Gaming"
+                placeholder={t("Gaming")}
                 autoFocus
                 onKeyDown={(e) => e.key === "Enter" && void create()}
               />

@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState, type ReactNode } from "react";
 import { Moon, ShieldCheck, Brain, Database, Trash2, Info } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -10,14 +11,22 @@ import { VolumeSlider } from "@/components/ui/slider";
 import { Input } from "@/components/ui/input";
 import { MuteButton } from "@/components/MuteButton";
 import { api } from "@/lib/ipc";
+import { setLanguage, type Language } from "@/lib/i18n";
 
-const THEMES: MenuOption[] = [
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-  { value: "system", label: "System" },
+const LANGUAGES: MenuOption[] = [
+  { value: "zh-CN", label: "简体中文" },
+  { value: "en", label: "English" },
 ];
 
+function THEMES(t: (s: string) => string): MenuOption[] { return [
+  { value: "dark", label: t("Dark") },
+  { value: "light", label: t("Light") },
+  { value: "system", label: t("System") },
+];
+}
+
 export function SettingsPage() {
+  const { t, lang } = useI18n();
   const settings = useStore((s) => s.settings);
   const patchSettings = useStore((s) => s.patchSettings);
   const focusApps = useStore((s) => s.focusApps);
@@ -68,7 +77,7 @@ export function SettingsPage() {
 
   const clearMemory = async () => {
     await api.clearMemory();
-    setMemoryInfo("All remembered per-device settings cleared.");
+    setMemoryInfo(t("All remembered per-device settings cleared."));
     setTimeout(() => setMemoryInfo(null), 2600);
   };
 
@@ -80,44 +89,54 @@ export function SettingsPage() {
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-6 pb-3 pt-[18px]">
         <PageHeader
-          title="Settings"
-          subtitle="Tune Mixero to your ears."
+          title={t("Settings")}
+          subtitle={t("Tune Mixero to your ears.")}
         />
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-6">
         {/* General */}
         <Card
-          title="General"
-          desc="Appearance, startup and global behavior."
+          title={t("General")}
+          desc={t("Appearance, startup and global behavior.")}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-[13px] font-medium">Theme</div>
+              <div className="text-[13px] font-medium">{t("Theme")}</div>
               <div className="text-[11.5px] text-muted-foreground">
-                Follow Windows or pick one.
+                {t("Follow Windows or pick one.")}
               </div>
             </div>
-            <MenuSelect
-              value={settings.theme}
-              options={THEMES}
-              align="end"
-              className="w-40"
-              onSelect={(v) =>
-                patchSettings({ theme: v as SettingsT["theme"] })
-              }
-            />
+            <div className="flex items-center gap-2">
+              <span className="text-[11.5px] text-muted-foreground">{t("Language")}</span>
+              <MenuSelect
+                value={lang}
+                options={LANGUAGES}
+                align="end"
+                className="w-32"
+                onSelect={(v) => setLanguage(v as Language)}
+              />
+              <MenuSelect
+                value={settings.theme}
+                options={THEMES(t)}
+                align="end"
+                className="w-32"
+                onSelect={(v) =>
+                  patchSettings({ theme: v as SettingsT["theme"] })
+                }
+              />
+            </div>
           </div>
           <div className="mt-3 space-y-3 border-t border-border/50 pt-3">
             <ToggleRow
-              title="Launch at startup"
-              desc="Start Mixero quietly with Windows."
+              title={t("Launch at startup")}
+              desc={t("Start Mixero quietly with Windows.")}
               checked={settings.launch_on_startup}
               onChange={(v) => patchSettings({ launch_on_startup: v })}
             />
             <ToggleRow
-              title="Per-device memory"
-              desc="Remember each app's volume for every output device."
+              title={t("Per-device memory")}
+              desc={t("Remember each app's volume for every output device.")}
               checked={settings.per_device_memory}
               onChange={(v) => patchSettings({ per_device_memory: v })}
             />
@@ -125,8 +144,8 @@ export function SettingsPage() {
         </Card>
 {/* Focus Audio */}
         <Card
-          title="Focus Audio"
-          desc="One click that mutes the background and leaves just what you need."
+          title={t("Focus Audio")}
+          desc={t("One click that mutes the background and leaves just what you need.")}
           right={
             <span
               className={cn(
@@ -136,7 +155,7 @@ export function SettingsPage() {
                   : "bg-secondary/60 text-muted-foreground",
               )}
             >
-              {focusActive ? "Active now" : "Ready"}
+              {focusActive ? t("Active now") : t("Ready")}
             </span>
           }
         >
@@ -174,7 +193,7 @@ export function SettingsPage() {
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Remove"
+                  aria-label={t("Remove")}
                   className="text-muted-foreground hover:text-destructive"
                   onClick={() =>
                     updateFocusApps(focusApps.filter((x) => x.exe !== f.exe))
@@ -186,7 +205,7 @@ export function SettingsPage() {
             ))}
             {focusApps.length === 0 && (
               <div className="rounded-lg border border-dashed border-border/70 px-3 py-4 text-center text-[12px] text-muted-foreground">
-                Add apps to shape your Focus scene.
+                {t("Add apps to shape your Focus scene.")}
               </div>
             )}
           </div>
@@ -195,19 +214,19 @@ export function SettingsPage() {
               value=""
               align="start"
               className="h-8 w-52"
-              placeholder="Add an app to focus…"
+              placeholder={t("Add an app to focus…")}
               options={focusOptions}
               onSelect={addFocusApp}
             />
             <span className="text-[11px] text-muted-foreground">
-              Apps not listed are muted during Focus.
+              {t("Apps not listed are muted during Focus.")}
             </span>
           </div>
         </Card>
 {/* Smart Ducking */}
         <Card
-          title="Smart ducking"
-          desc="Automatically lower background music while you talk."
+          title={t("Smart ducking")}
+          desc={t("Automatically lower background music while you talk.")}
           right={
             <span
               className={cn(
@@ -217,13 +236,13 @@ export function SettingsPage() {
                   : "bg-secondary/60 text-muted-foreground",
               )}
             >
-              {duckingActive ? "Ducking now" : ducking.enabled ? "Enabled" : "Off"}
+              {duckingActive ? t("Ducking now") : ducking.enabled ? t("Enabled") : t("Off")}
             </span>
           }
         >
           <div className="space-y-4">
             <ToggleRow
-              title="Enable smart ducking"
+              title={t("Enable smart ducking")}
               desc={`Background apps drop to ${Math.round(
                 ducking.duck_volume,
               )}% when a trigger app makes sound.`}
@@ -234,7 +253,7 @@ export function SettingsPage() {
               <>
                 <SliderSetting
                   icon={<Brain className="h-3.5 w-3.5" />}
-                  label="Background volume when ducking"
+                  label={t("Background volume when ducking")}
                   value={Math.round(ducking.duck_volume)}
                   min={0}
                   max={100}
@@ -244,7 +263,7 @@ export function SettingsPage() {
                 />
                 <SliderSetting
                   icon={<Moon className="h-3.5 w-3.5" />}
-                  label="Fade duration"
+                  label={t("Fade duration")}
                   value={ducking.fade_ms}
                   min={200}
                   max={3000}
@@ -256,7 +275,7 @@ export function SettingsPage() {
                 />
                 <div>
                   <div className="mb-1.5 text-[12px] font-medium text-muted-foreground">
-                    Trigger apps — sound from these dips the background
+                    {t("Trigger apps — sound from these dips the background")}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {duckingActiveApps.map((a) => {
@@ -278,7 +297,7 @@ export function SettingsPage() {
                     })}
                     {apps.length === 0 && (
                       <span className="text-[11.5px] text-muted-foreground">
-                        No apps running to pick from.
+                        {t("No apps running to pick from.")}
                       </span>
                     )}
                   </div>
@@ -289,8 +308,8 @@ export function SettingsPage() {
         </Card>
 {/* Safety */}
         <Card
-          title="Safety volume"
-          desc="Protect your ears with per-device limits and night quiet hours."
+          title={t("Safety volume")}
+          desc={t("Protect your ears with per-device limits and night quiet hours.")}
           right={<ShieldCheck className="h-4 w-4 text-muted-foreground" />}
         >
           <div className="space-y-3.5">
@@ -303,7 +322,7 @@ export function SettingsPage() {
                   value={Math.round(limit)}
                   min={0}
                   max={100}
-                  hint={limit >= 100 ? "No limit" : `${Math.round(limit)}% max`}
+                  hint={limit >= 100 ? t("No limit") : `${Math.round(limit)}% max`}
                   onValueChange={(v) => {
                     const limits = { ...safety.device_limits };
                     if (v >= 100) delete limits[d.id];
@@ -315,7 +334,7 @@ export function SettingsPage() {
             })}
             {devices.length === 0 && (
               <div className="text-[12px] text-muted-foreground">
-                No output devices found.
+                {t("No output devices found.")}
               </div>
             )}
 
@@ -324,7 +343,7 @@ export function SettingsPage() {
                 <div>
                   <div className="flex items-center gap-1.5 text-[13px] font-medium">
                     <Moon className="h-3.5 w-3.5 text-muted-foreground" />
-                    Night quiet hours
+                    {t("Night quiet hours")}
                   </div>
                   <div className="text-[11.5px] text-muted-foreground">
                     Between {safety.night.start} and {safety.night.end}, master
@@ -345,7 +364,7 @@ export function SettingsPage() {
                 <div className="mt-3 flex flex-wrap items-end gap-3">
                   <div>
                     <label className="mb-1 block text-[11px] text-muted-foreground">
-                      Start
+                      {t("Start")}
                     </label>
                     <Input
                       value={safety.night.start}
@@ -361,7 +380,7 @@ export function SettingsPage() {
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] text-muted-foreground">
-                      End
+                      {t("End")}
                     </label>
                     <Input
                       value={safety.night.end}
@@ -377,7 +396,7 @@ export function SettingsPage() {
                   </div>
                   <div className="min-w-0 flex-1 basis-40">
                     <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
-                      <span>Maximum at night</span>
+                      <span>{t("Maximum at night")}</span>
                       <span className="tabular-nums">
                         {Math.round(safety.night.max_volume)}%
                       </span>
@@ -402,8 +421,8 @@ export function SettingsPage() {
         </Card>
 {/* Per-device memory */}
         <Card
-          title="Per-device memory"
-          desc="Volumes are recalled automatically when you switch outputs."
+          title={t("Per-device memory")}
+          desc={t("Volumes are recalled automatically when you switch outputs.")}
           right={<Database className="h-4 w-4 text-muted-foreground" />}
         >
           <div className="flex items-center justify-between gap-3">
@@ -418,7 +437,7 @@ export function SettingsPage() {
               onClick={() => void clearMemory()}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Forget everything
+              {t("Forget everything")}
             </Button>
           </div>
           {memoryInfo && (
@@ -427,11 +446,11 @@ export function SettingsPage() {
         </Card>
 
         {/* About */}
-        <Card title="About" desc="Mixero — a tiny, powerful audio mixer.">
+        <Card title={t("About")} desc={t("Mixero — a tiny, powerful audio mixer.")}>
           <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
             <Info className="h-3.5 w-3.5" />
-            Version 1.0.0 · Opens the Quick Mixer with{" "}
-            <span className="kbd">Ctrl Alt M</span> · Closes to the tray.
+            {t("Version 1.0.0 · Opens the Quick Mixer with")}{" "}
+            <span className="kbd">{t("Ctrl Alt M")}</span> {t("· Closes to the tray.")}
           </div>
         </Card>
       </div>

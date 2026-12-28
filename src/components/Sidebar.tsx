@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import {
   AudioLines,
   Speaker,
@@ -13,23 +14,26 @@ import { api } from "@/lib/ipc";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  { id: "mixer", label: "Mixer", icon: AudioLines },
-  { id: "devices", label: "Devices", icon: Speaker },
-  { id: "profiles", label: "Profiles", icon: Layers },
-  { id: "rules", label: "Rules", icon: Workflow },
-  { id: "settings", label: "Settings", icon: Settings },
-  { id: "shortcuts", label: "Shortcuts", icon: Keyboard },
-] as const;
+function getNav(t: (s: string) => string) {
+  return [
+  { id: "mixer", label: t("Mixer"), icon: AudioLines },
+  { id: "devices", label: t("Devices"), icon: Speaker },
+  { id: "profiles", label: t("Profiles"), icon: Layers },
+  { id: "rules", label: t("Rules"), icon: Workflow },
+  { id: "settings", label: t("Settings"), icon: Settings },
+  { id: "shortcuts", label: t("Shortcuts"), icon: Keyboard },
+  ] as const;
+}
 
 export function Sidebar() {
+  const { t } = useI18n();
   const page = useStore((s) => s.page);
   const setPage = useStore((s) => s.setPage);
 
   return (
     <aside className="flex w-[168px] shrink-0 flex-col border-r border-border/70 bg-background">
       <nav className="flex-1 space-y-0.5 overflow-y-auto p-2">
-        {NAV.map((item) => {
+        {getNav(t).map((item) => {
           const Icon = item.icon;
           const active = page === item.id;
           return (
@@ -61,7 +65,7 @@ export function Sidebar() {
         <div className="flex items-center justify-between rounded-md px-2 py-1.5 text-[12.5px] font-medium text-muted-foreground">
           <div className="flex items-center gap-2">
             <Sliders className="h-3.5 w-3.5" />
-            <span>Mini Mode</span>
+            <span>{t("Mini Mode")}</span>
           </div>
           <Switch
             checked={false}
@@ -70,7 +74,7 @@ export function Sidebar() {
               void api.minimizeWindow("main");
             }}
             className="scale-90"
-            aria-label="Toggle Mini Mode"
+            aria-label={t("Toggle Mini Mode")}
           />
         </div>
         <button
@@ -78,7 +82,7 @@ export function Sidebar() {
           className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
         >
           <Power className="h-3.5 w-3.5" />
-          <span>Quit</span>
+          <span>{t("Quit")}</span>
         </button>
       </div>
     </aside>

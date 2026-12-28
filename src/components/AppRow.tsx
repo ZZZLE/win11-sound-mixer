@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import React, { memo } from "react";
 import { useStore } from "@/lib/store";
 import type { AppInfo } from "@/lib/types";
@@ -9,6 +10,7 @@ import { VolumeSlider } from "@/components/ui/slider";
 import { MuteButton } from "@/components/MuteButton";
 
 export const AppRow = memo(function AppRow({ app }: { app: AppInfo }) {
+  const { t } = useI18n();
   const icons = useStore((s) => s.icons);
   const setAppVolume = useStore((s) => s.setAppVolume);
   const toggleAppMute = useStore((s) => s.toggleAppMute);
@@ -81,7 +83,7 @@ export const AppRow = memo(function AppRow({ app }: { app: AppInfo }) {
         onSelect={(id) => setAppDevice(app.id, id)}
         className="hidden w-[124px] shrink-0 lg:inline-flex"
         header={{
-          title: "Output device",
+          title: t("Output device"),
           subtitle: `${app.display_name} · choose where this plays`,
         }}
       />
@@ -90,6 +92,7 @@ export const AppRow = memo(function AppRow({ app }: { app: AppInfo }) {
 });
 
 export const AppCard = memo(function AppCard({ app }: { app: AppInfo }) {
+  const { t } = useI18n();
   const icons = useStore((s) => s.icons);
   const setAppVolume = useStore((s) => s.setAppVolume);
   const toggleAppMute = useStore((s) => s.toggleAppMute);
@@ -132,7 +135,7 @@ export const AppCard = memo(function AppCard({ app }: { app: AppInfo }) {
           onSelect={(id) => setAppDevice(app.id, id)}
           className="w-full"
           header={{
-            title: "Output device",
+            title: t("Output device"),
             subtitle: `${app.display_name} · choose where this plays`,
           }}
         />

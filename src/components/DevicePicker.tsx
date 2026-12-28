@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import {
   Speaker,
   Headphones,
@@ -104,6 +105,7 @@ export function DevicePicker({
   children,
   header,
 }: DevicePickerProps) {
+  const { t } = useI18n();
   const devices = useStore((s) => s.devices);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
   const setPage = useStore((s) => s.setPage);
@@ -113,8 +115,8 @@ export function DevicePicker({
   const missing = effective != null && !selected;
 
   const label = missing
-    ? "Device unavailable"
-    : selected?.name ?? "Output device";
+    ? t("Device unavailable")
+    : selected?.name ?? t("Output device");
   const description = selected?.description ?? "";
 
   const isIconOnly = className?.includes("p-0") || className?.includes("w-6") || className?.includes("w-7");
@@ -179,7 +181,7 @@ export function DevicePicker({
         <div className="max-h-[300px] overflow-y-auto p-1.5 pt-1 space-y-0.5">
           {devices.filter((d) => d.state === "active").length === 0 && (
             <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-              No active output devices found
+              {t("No active output devices found")}
             </div>
           )}
           {devices
@@ -202,7 +204,7 @@ export function DevicePicker({
                 onClick={() => setPage("devices")}
               >
                 <Settings2 className="h-4 w-4" />
-                Device Settings
+                {t("Device Settings")}
               </button>
             </PopoverClose>
           </>

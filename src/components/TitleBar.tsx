@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { Minus, Pin, Square, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api } from "@/lib/ipc";
@@ -34,6 +35,7 @@ function TitleBtn({
 }
 
 export function TitleBar() {
+  const { t } = useI18n();
   const pinned = useStore((s) => s.pinned);
   const setPinned = useStore((s) => s.setPinned);
 
@@ -45,32 +47,32 @@ export function TitleBar() {
       >
         <img
           src="/app-icon.png"
-          alt="Mixero"
+          alt={t("Mixero")}
           className="h-[18px] w-[18px] rounded-[4px] object-contain select-none pointer-events-none"
         />
-        <span className="text-[13px] font-semibold tracking-tight">Mixero</span>
+        <span className="text-[13px] font-semibold tracking-tight">{t("Mixero")}</span>
         <span className="hidden text-[11px] text-muted-foreground sm:block">
-          Audio Mixer
+          {t("Audio Mixer")}
         </span>
       </div>
       <div className="flex items-center gap-0.5">
         <TitleBtn
-          label={pinned ? "Unpin on top" : "Keep on top"}
+          label={pinned ? t("Unpin on top") : t("Keep on top")}
           active={pinned}
           onClick={() => setPinned(!pinned)}
         >
           <Pin className="h-[15px] w-[15px]" />
         </TitleBtn>
-        <TitleBtn label="Minimize" onClick={() => api.minimizeWindow("main")}>
+        <TitleBtn label={t("Minimize")} onClick={() => api.minimizeWindow("main")}>
           <Minus className="h-4 w-4" />
         </TitleBtn>
         <TitleBtn
-          label="Maximize"
+          label={t("Maximize")}
           onClick={() => api.toggleMaximizeWindow("main")}
         >
           <Square className="h-3.5 w-3.5" />
         </TitleBtn>
-        <TitleBtn label="Close (to tray)" danger onClick={() => getCurrentWindow().close()}>
+        <TitleBtn label={t("Close (to tray)")} danger onClick={() => getCurrentWindow().close()}>
           <X className="h-4 w-4" />
         </TitleBtn>
       </div>

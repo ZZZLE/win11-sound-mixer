@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -28,6 +29,7 @@ export function ProfileEditor({
   onClose: () => void;
   onSave: (p: Profile) => void;
 }) {
+  const { t } = useI18n();
   const apps = useStore((s) => s.apps);
   const icons = useStore((s) => s.icons);
 
@@ -76,7 +78,7 @@ export function ProfileEditor({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-xl">
-        <DialogTitle>Edit profile</DialogTitle>
+        <DialogTitle>{t("Edit profile")}</DialogTitle>
         <DialogDescription>
           When you apply this profile, Mixero restores everything below.
         </DialogDescription>
@@ -117,7 +119,7 @@ export function ProfileEditor({
 
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-muted-foreground">
-              Output device
+              {t("Output device")}
             </label>
             <div className="flex items-center gap-2">
               <Button
@@ -134,7 +136,7 @@ export function ProfileEditor({
                 onSelect={setDevice}
                 className="w-[180px]"
                 showFooter={false}
-                header={{ title: "Output device", subtitle: "Send this profile's audio here" }}
+                header={{ title: t("Output device"), subtitle: "Send this profile's audio here" }}
               />
             </div>
           </div>
@@ -142,7 +144,7 @@ export function ProfileEditor({
           <div className="rounded-xl border border-border/70 bg-elevated/30 p-3">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-[13px] font-medium">Master volume</div>
+                <div className="text-[13px] font-medium">{t("Master volume")}</div>
                 <div className="text-[11px] text-muted-foreground">
                   Set the master output when this profile activates
                 </div>

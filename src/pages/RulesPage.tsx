@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useState } from "react";
 import { Plus, Workflow, Pencil, Trash2 } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -19,6 +20,7 @@ function actionName(
   a: RuleAction,
   deviceName: (id: string | null) => string,
   profileName: (id: string) => string,
+  t: (s: string) => string,
 ) {
   switch (a.kind) {
     case "set_volume":
@@ -26,7 +28,7 @@ function actionName(
     case "set_mute":
       return a.value === "true" ? "Mute" : "Unmute";
     case "set_device":
-      return `Output → ${deviceName(a.value) || "Default"}`;
+      return `Output → ${deviceName(a.value) || t("Default")}`;
     case "activate_profile":
       return `Profile → ${profileName(a.value)}`;
     default:
@@ -35,6 +37,7 @@ function actionName(
 }
 
 export function RulesPage() {
+  const { t } = useI18n();
   const rules = useStore((s) => s.rules);
   const updateRules = useStore((s) => s.updateRules);
   const devices = useStore((s) => s.devices);
@@ -44,7 +47,7 @@ export function RulesPage() {
   const [editing, setEditing] = useState<Rule | "new" | null>(null);
 
   const deviceName = (id: string | null) =>
-    id ? devices.find((d) => d.id === id)?.name ?? id : "Default";
+    id ? devices.find((d) => d.id === id)?.name ?? id : t("Default");
   const profileName = (id: string) =>
     profiles.find((p) => p.id === id)?.name ?? id;
   const appName = (exe: string) =>
@@ -65,8 +68,8 @@ export function RulesPage() {
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-6 pb-3 pt-[18px]">
         <PageHeader
-          title="Rules"
-          subtitle="Make Mixero react to apps and devices automatically."
+          title={t("Rules")}
+          subtitle={t("Make Mixero react to apps and devices automatically.")}
           right={
             <Button
               size="sm"
@@ -86,7 +89,7 @@ export function RulesPage() {
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-elevated">
               <Workflow className="h-6 w-6 text-muted-foreground" />
             </div>
-            <h3 className="mt-4 text-[15px] font-semibold">No rules yet</h3>
+            <h3 className="mt-4 text-[15px] font-semibold">{t("No rules yet")}</h3>
             <p className="mt-1 max-w-xs text-[12.5px] text-muted-foreground">
               Example: “When Discord starts, set its volume to 75% and route it
               to Headphones.”
@@ -105,8 +108,8 @@ export function RulesPage() {
           {rules.map((r) => {
             const trigger =
               r.trigger_kind === "device_connect"
-                ? `${deviceName(r.trigger_value) || "A device"} connects`
-                : `${appName(r.trigger_value) || "An app"} starts`;
+                ? `${deviceName(r.trigger_value) || t("A device")} connects`
+                : `${appName(r.trigger_value) || t("An app")} starts`;
             return (
               <div
                 key={r.id}
@@ -144,10 +147,10 @@ export function RulesPage() {
                     {r.actions.map((a, i) => (
                       <span key={i} className="flex items-center gap-1">
                         <span className="rounded-md border border-border/70 bg-elevated/60 px-1.5 py-0.5 text-[11.5px] text-foreground/90">
-                          {KIND_LABEL[a.kind]}: {actionName(a, deviceName, profileName)}
+                          {KIND_LABEL[a.kind]}: {actionName(a, deviceName, profileName, t)}
                         </span>
                         {i < r.actions.length - 1 && (
-                          <span className="text-[10px] text-muted-foreground">AND</span>
+                          <span className="text-[10px] text-muted-foreground">{t("AND")}</span>
                         )}
                       </span>
                     ))}
@@ -162,12 +165,12 @@ export function RulesPage() {
                       ),
                     )
                   }
-                  aria-label="Toggle rule"
+                  aria-label={t("Toggle rule")}
                 />
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  aria-label="Edit rule"
+                  aria-label={t("Edit rule")}
                   onClick={() => setEditing(r)}
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -175,7 +178,7 @@ export function RulesPage() {
                 <Button
                   variant="outline"
                   size="icon-sm"
-                  aria-label="Delete rule"
+                  aria-label={t("Delete rule")}
                   className="text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => remove(r.id)}
                 >

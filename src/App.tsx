@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/useI18n";
 import { useEffect } from "react";
 import { useStore, type Page } from "@/lib/store";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -12,12 +13,13 @@ import { ShortcutsPage } from "@/pages/ShortcutsPage";
 import { AudioLines } from "lucide-react";
 
 function Splash() {
+  const { t } = useI18n();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3">
       <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-elevated text-primary animate-pulse-glow">
         <AudioLines className="h-5 w-5" />
       </div>
-      <div className="text-[13px] text-muted-foreground">Waking up the mixer…</div>
+      <div className="text-[13px] text-muted-foreground">{t("Waking up the mixer…")}</div>
     </div>
   );
 }
