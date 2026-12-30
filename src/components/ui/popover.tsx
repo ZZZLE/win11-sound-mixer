@@ -13,11 +13,15 @@ function PopoverHeader({
   title = t("Select Output Device"),
   subtitle,
   className,
+  onClose,
 }: {
   title?: string;
   subtitle?: string;
   className?: string;
+  onClose?: () => void;
 }) {
+  const closeButtonClassName =
+    "flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
   return (
     <div className={cn("flex items-center justify-between px-3.5 pb-2 pt-3", className)}>
       <div className="min-w-0 flex-1">
@@ -30,9 +34,19 @@ function PopoverHeader({
           </div>
         )}
       </div>
-      <PopoverClose className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">
-        <X className="h-3.5 w-3.5" />
-      </PopoverClose>
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          className={closeButtonClassName}
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        <PopoverClose className={closeButtonClassName}>
+          <X className="h-3.5 w-3.5" />
+        </PopoverClose>
+      )}
     </div>
   );
 }
@@ -58,4 +72,3 @@ const PopoverContent = React.forwardRef<
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;
 
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor, PopoverClose, PopoverHeader };
-

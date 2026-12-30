@@ -16,6 +16,31 @@ import type {
   ShortcutBinding,
 } from "./types";
 
+export interface DevicePopupAnchor {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+export interface DevicePopupPayload {
+  target: "default" | "app";
+  appId: string | null;
+  anchor: DevicePopupAnchor;
+}
+
+export interface InstallerInfo {
+  newVersion: string;
+  installedVersion: string | null;
+  installDir: string;
+  action: "install" | "upgrade" | "reinstall";
+  preview?: string;
+}
+
+export interface InstallerRunResult {
+  installDir: string;
+  killed: number;
+}
+
 export async function getState(): Promise<AppState> {
   return invoke<AppState>("get_state");
 }
@@ -30,6 +55,7 @@ export const api = {
   setAppDevice: (id: string, deviceId: string | null) =>
     invoke("set_app_device", { id, deviceId }),
   setDefaultDevice: (id: string) => invoke("set_default_device", { id }),
+  setOutputDevice: (id: string) => invoke("set_output_device", { id }),
   refresh: () => invoke("refresh_audio"),
   saveSettings: (settings: Settings) =>
     invoke<Settings>("save_settings", { settings }),
@@ -62,6 +88,14 @@ export const api = {
   hideQuickMixer: () => invoke("hide_quick_mixer"),
   resizeQuickMixer: (height: number) =>
     invoke("resize_quick_mixer", { height }),
+  getDevicePopupState: () =>
+    invoke<DevicePopupPayload | null>("get_device_popup_state"),
+  openDevicePopup: (payload: DevicePopupPayload) =>
+    invoke("open_device_popup", { payload }),
+  resizeDevicePopup: (height: number) =>
+    invoke("resize_device_popup", { height }),
+  closeDevicePopup: () => invoke("close_device_popup"),
+  openDeviceSettings: () => invoke("open_device_settings"),
   setQuickPinned: (pinned: boolean) => invoke("set_quick_pinned", { pinned }),
   setTrayPinned: (pinned: boolean) => invoke("set_tray_pinned", { pinned }),
   setMainPinned: (pinned: boolean) => invoke("set_main_pinned", { pinned }),
@@ -69,6 +103,13 @@ export const api = {
   toggleMaximizeWindow: (label: string) =>
     invoke("toggle_maximize_window", { label }),
   quit: () => invoke("quit_app"),
+  getInstallerInfo: () =>
+    invoke<InstallerInfo | null>("get_installer_info"),
+  installerShowWindow: () => invoke("installer_show_window"),
+  installerRun: () => invoke<InstallerRunResult>("installer_run"),
+  installerFinish: (createShortcut: boolean, launch: boolean) =>
+    invoke("installer_finish", { createShortcut, launch }),
+  installerExit: () => invoke("installer_exit"),
 };
 
 interface AppsPayload {
@@ -77,11 +118,16 @@ interface AppsPayload {
 interface DevicesPayload {
   devices: DeviceInfo[];
   default_id: string | null;
+  output_device_id: string | null;
 }
 
 export function subscribeEvents(handlers: {
   onApps: (apps: AppInfo[]) => void;
-  onDevices: (devices: DeviceInfo[], defaultId: string | null) => void;
+  onDevices: (
+    devices: DeviceInfo[],
+    defaultId: string | null,
+    outputId: string | null,
+  ) => void;
   onMaster: (master: MasterState) => void;
   onSettings: (settings: Settings) => void;
   onFocus: (active: boolean) => void;
@@ -95,7 +141,11 @@ export function subscribeEvents(handlers: {
   const unlisteners: Promise<() => void>[] = [
     listen<AppsPayload>("apps", (e) => handlers.onApps(e.payload.apps)),
     listen<DevicesPayload>("devices", (e) =>
-      handlers.onDevices(e.payload.devices, e.payload.default_id),
+      handlers.onDevices(
+        e.payload.devices,
+        e.payload.default_id,
+        e.payload.output_device_id,
+      ),
     ),
     listen<MasterState>("master", (e) => handlers.onMaster(e.payload)),
     listen<{ settings: Settings }>("settings", (e) =>

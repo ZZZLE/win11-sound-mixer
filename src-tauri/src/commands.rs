@@ -35,6 +35,7 @@ pub fn get_state(
     Ok(AppStateOut {
         devices: sh.devices.clone(),
         default_device_id: sh.default_id.clone(),
+        output_device_id: sh.output_id.clone(),
         apps: sh.apps.clone(),
         master: sh.master.clone(),
         settings: cfg.settings.clone(),
@@ -80,6 +81,11 @@ pub fn set_app_device(app: AppHandle, id: String, device_id: Option<String>) {
 #[tauri::command]
 pub fn set_default_device(app: AppHandle, id: String) {
     engine(&app).send(EngineMsg::SetDefaultDevice(id));
+}
+
+#[tauri::command]
+pub fn set_output_device(app: AppHandle, id: String) {
+    engine(&app).send(EngineMsg::SetOutputDevice(id));
 }
 
 #[tauri::command]
@@ -277,10 +283,14 @@ pub fn clear_app_memory(store: tauri::State<'_, Arc<Store>>, exe: String) {
 
 #[tauri::command]
 pub fn open_main_mixer(app: AppHandle) {
+    if let Some(p) = app.get_webview_window("device-popup") {
+        let _ = p.hide();
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        crate::apply_window_chrome(&w);
     }
     if let Some(w) = app.get_webview_window("quick") {
         let _ = w.hide();
@@ -297,6 +307,9 @@ pub fn open_quick_mixer(app: AppHandle) {
 
 #[tauri::command]
 pub fn hide_quick_mixer(app: AppHandle) {
+    if let Some(p) = app.get_webview_window("device-popup") {
+        let _ = p.hide();
+    }
     if let Some(w) = app.get_webview_window("quick") {
         let _ = w.hide();
     }
@@ -332,6 +345,201 @@ pub fn resize_quick_mixer(app: AppHandle, height: f64) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+const DEVICE_POPUP_WIDTH: f64 = 288.0;
+
+fn device_popup_work_area(window: &tauri::WebviewWindow) -> (f64, f64, f64, f64) {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let pos = monitor.position();
+        let size = monitor.size();
+        let scale = monitor.scale_factor();
+        let margin = 8.0 * scale;
+        // Keep the floating picker above the taskbar just like the mini panel.
+        let taskbar = 48.0 * scale;
+        (
+            pos.x as f64 + margin,
+            pos.y as f64 + margin,
+            pos.x as f64 + size.width as f64 - margin,
+            pos.y as f64 + size.height as f64 - taskbar - margin,
+        )
+    } else {
+        (8.0, 8.0, 1920.0, 1032.0)
+    }
+}
+
+#[tauri::command]
+pub fn get_device_popup_state(app: AppHandle) -> Option<DevicePopupPayload> {
+    app.state::<crate::DevicePopupState>()
+        .payload
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+#[tauri::command]
+pub fn open_device_popup(
+    app: AppHandle,
+    payload: DevicePopupPayload,
+) -> Result<(), String> {
+    if payload.target != "default" && payload.target != "app" {
+        return Err("invalid device popup target".into());
+    }
+    if payload.target == "app"
+        && payload
+            .app_id
+            .as_deref()
+            .map(str::is_empty)
+            .unwrap_or(true)
+    {
+        return Err("missing app id for device popup".into());
+    }
+    let popup_visible = app
+        .get_webview_window("device-popup")
+        .and_then(|popup| popup.is_visible().ok())
+        .unwrap_or(false);
+    let same_target = {
+        let state = app.state::<crate::DevicePopupState>();
+        let guard = state
+            .payload
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard
+            .as_ref()
+            .map(|current| {
+                current.target == payload.target && current.app_id == payload.app_id
+            })
+            .unwrap_or(false)
+    };
+    // Clicking the same device selector again closes the floating picker.
+    // Switching to another selector (master output -> app route, or to a
+    // different app) simply retargets the open picker.
+    if popup_visible && same_target {
+        close_device_popup(app);
+        return Ok(());
+    }
+    app.state::<crate::DevicePopupState>()
+        .open_seq
+        .fetch_add(1, Ordering::Relaxed);
+    *app
+        .state::<crate::DevicePopupState>()
+        .payload
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(payload.clone());
+    // Broadcast is intentional: the popup is a separate webview and only it
+    // listens for this event; other windows ignore it.
+    app.emit("device-popup-open", payload)
+        .map_err(|e| e.to_string())?;
+    // Show immediately with a reasonable height so the popup does not depend
+    // on a hidden webview getting animation frames; the popup frontend then
+    // measures its content and calls resize_device_popup with the exact size.
+    show_device_popup_at(&app, 260.0, true)
+}
+
+fn show_device_popup_at(
+    app: &AppHandle,
+    height: f64,
+    force_focus: bool,
+) -> Result<(), String> {
+    let height = height.clamp(120.0, 480.0);
+    let payload = app
+        .state::<crate::DevicePopupState>()
+        .payload
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or_else(|| "device popup is not open".to_string())?;
+
+    let popup = app
+        .get_webview_window("device-popup")
+        .ok_or_else(|| "device popup window not found".to_string())?;
+    let was_visible = popup.is_visible().unwrap_or(false);
+    let quick = app
+        .get_webview_window("quick")
+        .ok_or_else(|| "quick window not found".to_string())?;
+    let scale = quick.scale_factor().map_err(|e| e.to_string())?;
+    let origin = quick
+        .inner_position()
+        .or_else(|_| quick.outer_position())
+        .map_err(|e| e.to_string())?;
+
+    let anchor_left = origin.x as f64 + payload.anchor.left * scale;
+    let anchor_top = origin.y as f64 + payload.anchor.top * scale;
+    let anchor_bottom = origin.y as f64 + payload.anchor.bottom * scale;
+    let popup_width = DEVICE_POPUP_WIDTH * scale;
+    let popup_height = height * scale;
+    let (left, top, right, bottom) = device_popup_work_area(&quick);
+
+    let x = anchor_left.clamp(left, (right - popup_width).max(left));
+    let gap = 6.0 * scale;
+    let below = anchor_bottom + gap;
+    let above = anchor_top - gap - popup_height;
+    let y = if below + popup_height <= bottom {
+        below
+    } else if above >= top {
+        above
+    } else {
+        (bottom - popup_height).max(top)
+    };
+
+    popup
+        .set_size(tauri::PhysicalSize::new(
+            popup_width.round() as u32,
+            popup_height.round() as u32,
+        ))
+        .map_err(|e| e.to_string())?;
+    popup
+        .set_position(tauri::PhysicalPosition::new(
+            x.round() as i32,
+            y.round() as i32,
+        ))
+        .map_err(|e| e.to_string())?;
+    if !was_visible {
+        popup.show().map_err(|e| e.to_string())?;
+        let _ = popup.unminimize();
+        crate::apply_window_chrome(&popup);
+    }
+    // Only focus on open (or when becoming visible). Resizing an already
+    // visible popup must not re-focus it, otherwise the webview focus event
+    // could trigger another resize cycle.
+    if force_focus || !was_visible {
+        let _ = popup.set_focus();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resize_device_popup(app: AppHandle, height: f64) -> Result<(), String> {
+    show_device_popup_at(&app, height, false)
+}
+
+#[tauri::command]
+pub fn close_device_popup(app: AppHandle) {
+    app.state::<crate::DevicePopupState>()
+        .open_seq
+        .fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut guard) = app.state::<crate::DevicePopupState>().payload.lock() {
+        *guard = None;
+    }
+    if let Some(popup) = app.get_webview_window("device-popup") {
+        let _ = popup.hide();
+    }
+    if let Some(quick) = app.get_webview_window("quick") {
+        if quick.is_visible().unwrap_or(false) {
+            let _ = quick.set_focus();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn open_device_settings(app: AppHandle) {
+    let _ = app.emit("navigate-page", json!({ "page": "devices" }));
+    open_main_mixer(app);
 }
 
 #[tauri::command]

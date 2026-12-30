@@ -8,6 +8,9 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { App } from "./App";
 import { QuickMixer } from "./windows/QuickMixer";
 import { TrayMenu } from "./windows/TrayMenu";
+import { DevicePopup } from "./windows/DevicePopup";
+import { Installer } from "./windows/Installer";
+import { api, type InstallerInfo } from "@/lib/ipc";
 
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -42,15 +45,27 @@ class ErrorBoundary extends React.Component<
 function Root() {
   const { t } = useI18n();
   const [hash, setHash] = React.useState(() => window.location.hash);
-  const [label, setLabel] = React.useState<string>("");
+  const [label] = React.useState<string>(() => {
+    try {
+      return getCurrentWebviewWindow().label;
+    } catch {
+      return "";
+    }
+  });
+  const [installerInfo, setInstallerInfo] = React.useState<
+    InstallerInfo | null | undefined
+  >(undefined);
 
   React.useEffect(() => {
-    try {
-      const appWindow = getCurrentWebviewWindow();
-      setLabel(appWindow.label);
-    } catch {
-      // Not in Tauri or fallback
-    }
+    let disposed = false;
+    void api
+      .getInstallerInfo()
+      .then((info) => {
+        if (!disposed) setInstallerInfo(info);
+      })
+      .catch(() => {
+        if (!disposed) setInstallerInfo(null);
+      });
 
     const onHashChange = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHashChange);
@@ -58,13 +73,32 @@ function Root() {
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
     window.addEventListener("contextmenu", onContextMenu);
     return () => {
+      disposed = true;
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("contextmenu", onContextMenu);
     };
   }, []);
 
+  // In installer mode only the main window renders; the hidden mini panel,
+  // tray menu and device picker load the same HTML, so keep them inert.
+  if (installerInfo !== undefined) {
+    if (installerInfo) {
+      return (
+        <ErrorBoundary>
+          {label === "main" || label === "" ? (
+            <Installer info={installerInfo} />
+          ) : null}
+        </ErrorBoundary>
+      );
+    }
+  } else {
+    return <div className="h-full w-full bg-background" />;
+  }
+
   let content = <App />;
-  if (label === "quick" || hash.includes("quick")) {
+  if (label === "device-popup" || hash.includes("device-popup")) {
+    content = <DevicePopup />;
+  } else if (label === "quick" || hash.includes("quick")) {
     content = <QuickMixer />;
   } else if (label === "tray" || hash.includes("tray")) {
     content = <TrayMenu />;

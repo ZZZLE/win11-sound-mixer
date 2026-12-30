@@ -23,7 +23,8 @@ export function TrayMenu() {
   const toggleMasterMute = useStore((s) => s.toggleMasterMute);
   const devices = useStore((s) => s.devices);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
-  const setDefaultDevice = useStore((s) => s.setDefaultDevice);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
+  const setOutputDevice = useStore((s) => s.setOutputDevice);
   const setPage = useStore((s) => s.setPage);
 
   const [deviceMenuOpen, setDeviceMenuOpen] = useState(false);
@@ -40,7 +41,8 @@ export function TrayMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const defaultDevice = devices.find((d) => d.id === defaultDeviceId);
+  const currentOutputId = outputDeviceId ?? defaultDeviceId;
+  const outputDevice = devices.find((d) => d.id === currentOutputId);
   const activeDevices = devices.filter((d) => d.state === "active");
 
   const openMixer = (page?: "mixer" | "settings") => {
@@ -50,7 +52,7 @@ export function TrayMenu() {
   };
 
   return (
-    <div className="flex h-full flex-col justify-start bg-card/95 p-1.5 text-foreground select-none">
+    <div className="flex h-full flex-col justify-start bg-card/95 p-1.5 text-foreground select-none ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.08]">
       <div className="space-y-0.5 text-[12.5px] font-medium">
         <button
           onClick={() => openMixer("mixer")}
@@ -88,7 +90,7 @@ export function TrayMenu() {
             </div>
             <div className="flex items-center gap-1 min-w-0">
               <span className="truncate max-w-24 text-[11.5px] text-muted-foreground">
-                {defaultDevice?.name ?? t("Speakers")}
+                {outputDevice?.name ?? t("Speakers")}
               </span>
               <ChevronRight
                 className={cn(
@@ -105,12 +107,12 @@ export function TrayMenu() {
                 <button
                   key={d.id}
                   onClick={() => {
-                    setDefaultDevice(d.id);
+                    setOutputDevice(d.id);
                     setDeviceMenuOpen(false);
                   }}
                   className={cn(
                     "flex h-6 w-full items-center justify-between rounded px-1.5 text-[11.5px] transition-colors",
-                    d.id === defaultDeviceId
+                    d.id === currentOutputId
                       ? "bg-primary/15 text-primary font-semibold"
                       : "text-muted-foreground hover:bg-accent hover:text-foreground",
                   )}
@@ -119,7 +121,7 @@ export function TrayMenu() {
                     <DeviceIcon kind={d.kind} className="h-3 w-3" />
                     <span className="truncate">{d.name}</span>
                   </div>
-                  {d.id === defaultDeviceId && (
+                  {d.id === currentOutputId && (
                     <Check className="h-3 w-3 shrink-0 text-primary" />
                   )}
                 </button>

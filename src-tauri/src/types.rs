@@ -14,6 +14,23 @@ pub struct DeviceInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevicePopupAnchor {
+    pub left: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DevicePopupPayload {
+    /// "default" for the master output, "app" for a per-app route.
+    pub target: String,
+    pub app_id: Option<String>,
+    pub anchor: DevicePopupAnchor,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppInfo {
     pub id: String,
     pub exe: String,
@@ -195,6 +212,10 @@ pub struct Config {
     pub memory: BTreeMap<String, BTreeMap<String, f32>>,
     #[serde(default)]
     pub routing: BTreeMap<String, String>,
+    /// Mixero's selected playback/output device. This is intentionally
+    /// independent of the Windows default playback device.
+    #[serde(default)]
+    pub output_device_id: Option<String>,
     pub shortcuts: Vec<ShortcutBinding>,
     #[serde(default)]
     pub quick_switch: QuickSwitchDevices,
@@ -255,6 +276,7 @@ impl Default for Config {
             safety: SafetyConfig::default(),
             memory: BTreeMap::new(),
             routing: BTreeMap::new(),
+            output_device_id: None,
             shortcuts: vec![
                 ShortcutBinding { action: "open_quick".into(), keys: "ctrl+alt+m".into(), enabled: true },
                 ShortcutBinding { action: "master_up".into(), keys: "ctrl+alt+up".into(), enabled: true },
@@ -272,6 +294,7 @@ impl Default for Config {
 pub struct AppStateOut {
     pub devices: Vec<DeviceInfo>,
     pub default_device_id: Option<String>,
+    pub output_device_id: Option<String>,
     pub apps: Vec<AppInfo>,
     pub master: MasterState,
     pub settings: Settings,

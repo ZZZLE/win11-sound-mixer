@@ -2,9 +2,11 @@ import { useI18n } from "@/lib/useI18n";
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
+  ChevronDown,
   ChevronRight,
   Pin,
   PinOff,
+  Speaker,
   X,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -15,8 +17,9 @@ import { cn } from "@/lib/utils";
 import { AppIcon } from "@/components/AppIcon";
 import { MuteButton } from "@/components/MuteButton";
 import { VolumeSlider } from "@/components/ui/slider";
+import { Button } from "@/components/ui/button";
 import { VolumeLevelIcon } from "@/components/VolumeLevelIcon";
-import { DevicePicker } from "@/components/DevicePicker";
+import { DeviceIcon } from "@/components/DevicePicker";
 import { QuickSwitchButton } from "@/components/QuickSwitchButton";
 import { useAppContextMenu } from "@/components/AppContextMenu";
 import { MiniTooltip } from "@/components/MiniTooltip";
@@ -54,12 +57,104 @@ function IconBtn({
   );
 }
 
-function QuickRow({ app }: { app: AppInfo }) {
+function QuickDeviceTrigger({
+  value,
+  target,
+  appId,
+  iconOnly = false,
+  className,
+}: {
+  value: string | null;
+  target: "default" | "app";
+  appId?: string | null;
+  iconOnly?: boolean;
+  className?: string;
+}) {
   const { t } = useI18n();
+  const devices = useStore((s) => s.devices);
+  const defaultDeviceId = useStore((s) => s.defaultDeviceId);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
+  const effective = value ?? outputDeviceId ?? defaultDeviceId;
+  const selected = devices.find((device) => device.id === effective);
+  const missing = effective != null && !selected;
+  const label = missing
+    ? t("Device unavailable")
+    : selected?.name ?? t("Output device");
+  const description = selected?.description ?? "";
+
+  const openDevicePopup = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    void api.openDevicePopup({
+      target,
+      appId: appId ?? null,
+      anchor: {
+        left: rect.left,
+        top: rect.top,
+        bottom: rect.bottom,
+      },
+    });
+  };
+
+  if (iconOnly) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={openDevicePopup}
+        data-device-trigger
+        className={cn(
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md p-0 text-muted-foreground transition-colors hover:text-foreground",
+          className,
+        )}
+        title={selected ? `${selected.name} (${selected.description})` : description}
+      >
+        {missing ? (
+          <AudioLines className="h-3.5 w-3.5 text-destructive" />
+        ) : selected ? (
+          <DeviceIcon
+            kind={selected.kind}
+            className="h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground"
+          />
+        ) : (
+          <Speaker className="h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground" />
+        )}
+      </Button>
+    );
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={openDevicePopup}
+      data-device-trigger
+      className={cn(
+        "justify-start gap-2 bg-elevated/50 font-normal text-foreground/90 hover:bg-elevated",
+        "max-w-[200px] shrink-0 border-border/80 px-2.5",
+        className,
+      )}
+      title={description}
+    >
+      {missing ? (
+        <AudioLines className="h-4 w-4 shrink-0 text-destructive" />
+      ) : selected ? (
+        <DeviceIcon
+          kind={selected.kind}
+          className="shrink-0 text-muted-foreground"
+        />
+      ) : (
+        <Speaker className="h-4 w-4 shrink-0 text-muted-foreground" />
+      )}
+      <span className="truncate text-[13px]">{label}</span>
+      <ChevronDown className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+    </Button>
+  );
+}
+
+function QuickRow({ app }: { app: AppInfo }) {
   const icons = useStore((s) => s.icons);
   const setAppVolume = useStore((s) => s.setAppVolume);
   const toggleAppMute = useStore((s) => s.toggleAppMute);
-  const setAppDevice = useStore((s) => s.setAppDevice);
   const icon = icons[app.id] ?? app.icon;
   const level = useStore((s) => s.levels[app.id] ?? app.peak);
   const { onContextMenu, menu } = useAppContextMenu(app);
@@ -80,16 +175,12 @@ function QuickRow({ app }: { app: AppInfo }) {
         {app.display_name}
       </div>
 
-      <DevicePicker
-        compact
+      <QuickDeviceTrigger
+        iconOnly
         value={app.routed_device}
-        onSelect={(id) => setAppDevice(app.id, id)}
-        align="start"
+        target="app"
+        appId={app.id}
         className="h-6 w-6 shrink-0 p-0 border-none bg-transparent hover:bg-accent/80 text-muted-foreground hover:text-foreground"
-        header={{
-          title: t("Select Output Device"),
-          subtitle: `${app.display_name} · ${t("Routing")}`,
-        }}
       />
 
       <div className="min-w-0 flex-1">
@@ -137,8 +228,7 @@ export function QuickMixer() {
   const master = useStore((s) => s.master);
   const setMasterVolume = useStore((s) => s.setMasterVolume);
   const toggleMasterMute = useStore((s) => s.toggleMasterMute);
-  const defaultDeviceId = useStore((s) => s.defaultDeviceId);
-  const setDefaultDevice = useStore((s) => s.setDefaultDevice);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
   const masterPeak = useStore((s) => s.levels["__master"] ?? 0);
   const [pinned, setPinned] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -212,9 +302,21 @@ export function QuickMixer() {
     customOrder,
     playingIds,
   );
+  const closePopupOnPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest("[data-device-trigger]")) {
+      return;
+    }
+    // The device picker is a separate always-on-top window. Clicks elsewhere
+    // in the mini panel count as outside clicks and dismiss it.
+    void api.closeDevicePopup();
+  };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background text-foreground select-none">
+    <div
+      onPointerDownCapture={closePopupOnPointerDown}
+      className="flex h-full flex-col overflow-hidden bg-background text-foreground select-none ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.08]"
+    >
       <header
         ref={headerRef}
         className="flex h-10 shrink-0 items-center gap-2 border-b border-border/70 px-3"
@@ -263,13 +365,9 @@ export function QuickMixer() {
 
       <section ref={masterRef} className="shrink-0 border-b border-border/70 p-2.5">
         <div className="flex items-center gap-2">
-          <DevicePicker
-            compact
-            value={defaultDeviceId}
-            onSelect={(id) => {
-              if (id) setDefaultDevice(id);
-            }}
-            align="start"
+          <QuickDeviceTrigger
+            value={outputDeviceId}
+            target="default"
             className="h-7 w-[100px] text-[11.5px] px-2"
           />
           <VolumeLevelIcon

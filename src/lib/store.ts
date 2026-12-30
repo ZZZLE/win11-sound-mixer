@@ -30,6 +30,7 @@ interface MixeroStore {
   loaded: boolean;
   devices: DeviceInfo[];
   defaultDeviceId: string | null;
+  outputDeviceId: string | null;
   apps: AppInfo[];
   master: MasterState;
   settings: Settings;
@@ -62,6 +63,7 @@ interface MixeroStore {
   toggleAppMute: (id: string) => void;
   setAppDevice: (id: string, deviceId: string | null) => void;
   setDefaultDevice: (id: string) => void;
+  setOutputDevice: (id: string) => void;
   refresh: () => void;
 
   patchSettings: (patch: Partial<Settings>) => void;
@@ -89,12 +91,14 @@ let subscribed = false;
 
 let lastCallTime: Record<string, number> = {};
 let lastSentTime: Record<string, number> = {};
+let lastRouteTime: Record<string, number> = {};
 let pendingCalls: Record<string, { vol: number; timer: ReturnType<typeof setTimeout> }> = {};
 
 export const useStore = create<MixeroStore>((set, get) => ({
   loaded: false,
   devices: [],
   defaultDeviceId: null,
+  outputDeviceId: null,
   apps: [],
   master: { volume: 0, mute: false, device_id: null },
   settings: {
@@ -150,6 +154,7 @@ export const useStore = create<MixeroStore>((set, get) => ({
         loaded: true,
         devices: state.devices,
         defaultDeviceId: state.default_device_id,
+        outputDeviceId: state.output_device_id ?? state.default_device_id,
         apps: state.apps,
         master: state.master,
         settings: state.settings,
@@ -188,8 +193,13 @@ export const useStore = create<MixeroStore>((set, get) => ({
 
             const lastTouch = lastCallTime[inc.id] ?? 0;
             const volume = Date.now() - lastTouch < 500 ? current.volume : inc.volume;
-            // Always retain the locally chosen routed_device if set
-            const routed_device = current.routed_device ?? inc.routed_device;
+            // Keep an optimistic route choice briefly; later changes from the
+            // floating device picker (another webview) must win.
+            const routeTouch = lastRouteTime[inc.id] ?? 0;
+            const routed_device =
+              Date.now() - routeTouch < 500
+                ? current.routed_device
+                : inc.routed_device;
 
             return {
               ...inc,
@@ -200,12 +210,19 @@ export const useStore = create<MixeroStore>((set, get) => ({
           return { apps: merged };
         });
       },
-      onDevices: (devices, defaultId) =>
-        set({ devices, defaultDeviceId: defaultId }),
+      onDevices: (devices, defaultId, outputId) =>
+        set({
+          devices,
+          defaultDeviceId: defaultId,
+          outputDeviceId: outputId ?? defaultId,
+        }),
       onMaster: (incomingMaster) => {
         set((s) => {
           const lastTouch = lastCallTime["master"] ?? 0;
-          if (Date.now() - lastTouch < 500) {
+          if (
+            Date.now() - lastTouch < 500 &&
+            incomingMaster.device_id === s.master.device_id
+          ) {
             return { master: { ...incomingMaster, volume: s.master.volume } };
           }
           return { master: incomingMaster };
@@ -294,6 +311,7 @@ export const useStore = create<MixeroStore>((set, get) => ({
     api.setAppMute(id, mute);
   },
   setAppDevice: (id, deviceId) => {
+    lastRouteTime[id] = Date.now();
     set((s) => ({
       apps: s.apps.map((a) =>
         a.id === id ? { ...a, routed_device: deviceId } : a,
@@ -307,6 +325,13 @@ export const useStore = create<MixeroStore>((set, get) => ({
       defaultDeviceId: id,
     }));
     api.setDefaultDevice(id);
+  },
+  setOutputDevice: (id) => {
+    // Switching the current device clears per-app routes on the backend.
+    // Drop any optimistic route guard so the apps event is reflected at once.
+    lastRouteTime = {};
+    set({ outputDeviceId: id });
+    api.setOutputDevice(id);
   },
   refresh: () => api.refresh(),
 
@@ -348,8 +373,8 @@ export const useStore = create<MixeroStore>((set, get) => ({
     api.applyProfile(id);
   },
   captureCurrentProfile: async (name, emoji) => {
-    const defaultDevice = get().defaultDeviceId;
-    const profile = await api.captureProfile(name, emoji, defaultDevice);
+    const outputDevice = get().outputDeviceId ?? get().defaultDeviceId;
+    const profile = await api.captureProfile(name, emoji, outputDevice);
     set((s) => ({ profiles: [profile, ...s.profiles] }));
   },
   updateProfiles: async (profiles) => {

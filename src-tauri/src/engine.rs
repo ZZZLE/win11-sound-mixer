@@ -49,6 +49,7 @@ pub enum EngineMsg {
     SetAppMute { id: String, mute: bool },
     SetAppDevice { id: String, device_id: Option<String> },
     SetDefaultDevice(String),
+    SetOutputDevice(String),
     Refresh,
     ApplyProfile(String),
     SetFocus(bool),
@@ -64,7 +65,10 @@ pub enum EngineMsg {
 pub struct Shared {
     pub apps: Vec<AppInfo>,
     pub devices: Vec<DeviceInfo>,
+    /// Windows system default playback device.
     pub default_id: Option<String>,
+    /// Mixero's selected playback device.
+    pub output_id: Option<String>,
     pub master: MasterState,
     pub focus_active: bool,
     pub ducking_active: bool,
@@ -103,6 +107,7 @@ pub fn spawn(app: AppHandle, store: Arc<Store>, data_dir: PathBuf) -> EngineHand
         apps: vec![],
         devices: vec![],
         default_id: None,
+        output_id: None,
         master: MasterState { volume: 100.0, mute: false, device_id: None },
         focus_active: false,
         ducking_active: false,
@@ -199,7 +204,10 @@ struct Engine {
     icon_requested: HashSet<String>,
 
     devices: Vec<DeviceInfo>,
+    /// Windows system default playback device.
     default_id: Option<String>,
+    /// Mixero's selected playback device, independent from the system default.
+    output_id: Option<String>,
     comm_id: Option<String>,
     master: MasterState,
 
@@ -236,6 +244,7 @@ impl Engine {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
         let icon_cache = crate::icons::IconCache::new(data_dir.join("icons"));
+        let output_id = store.get().output_device_id;
         Self {
             app,
             store,
@@ -257,6 +266,7 @@ impl Engine {
             icon_requested: HashSet::new(),
             devices: vec![],
             default_id: None,
+            output_id,
             comm_id: None,
             master: MasterState { volume: 100.0, mute: false, device_id: None },
             focus_active: false,
@@ -334,6 +344,11 @@ fn pw_to_string(pw: windows::core::PWSTR) -> String {
     }
 }
 
+unsafe fn render_device_by_id(enumerator: &IMMDeviceEnumerator, id: &str) -> Option<IMMDevice> {
+    let wide: Vec<u16> = id.encode_utf16().chain(std::iter::once(0)).collect();
+    enumerator.GetDevice(PCWSTR(wide.as_ptr())).ok()
+}
+
 /// Session instance identifiers often embed the executable path even when the
 /// process is protected and `QueryFullProcessImageNameW` is denied. Extract the
 /// executable stem from identifiers like
@@ -393,29 +408,64 @@ fn devices_changed(a: &[DeviceInfo], b: &[DeviceInfo]) -> bool {
 }
 
 impl Engine {
-    /// Re-opens the endpoint volume + session manager for the current default
-    /// render device and re-reads the master volume/mute.
+    /// Re-opens the endpoint volume + session manager for Mixero's selected
+    /// output device and re-reads the master volume/mute. This deliberately
+    /// does not follow or modify the Windows default playback device.
     fn refresh_endpoints(&mut self) {
         let Some(enumerator) = self.enumerator.clone() else { return };
         unsafe {
-            let default: IMMDevice = match enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
-                Ok(d) => d,
-                Err(err) => {
-                    log(&format!("no default render device: {err}"));
-                    self.endpoint_meter = None;
-                    return;
+            let selected = self.output_id.clone();
+            let mut fallback = false;
+            let device: IMMDevice = match selected
+                .as_deref()
+                .and_then(|id| render_device_by_id(&enumerator, id))
+            {
+                Some(dev) if dev.GetState().map(|s| s.0 == 1).unwrap_or(false) => dev,
+                _ => {
+                    fallback = selected.is_some();
+                    match enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia) {
+                        Ok(d) => d,
+                        Err(err) => {
+                            log(&format!("no default render device: {err}"));
+                            self.endpoint_meter = None;
+                            return;
+                        }
+                    }
                 }
             };
-            let dev_id = pw_to_string(match default.GetId() {
+            let dev_id = pw_to_string(match device.GetId() {
                 Ok(id) => id,
                 Err(_) => return,
             });
+            if fallback {
+                log(&format!(
+                    "selected output device is unavailable, falling back to {dev_id}"
+                ));
+            }
+            if self.output_id.as_deref() != Some(dev_id.as_str()) {
+                self.output_id = Some(dev_id.clone());
+                self.dirty_devices = true;
+                if fallback {
+                    // The selected output disappeared and current playback
+                    // moved to the fallback device. Everything Mixero routes
+                    // follows the new current device.
+                    self.clear_app_routes();
+                    self.route_all_apps_to_current();
+                }
+            }
+            // Seed/persist the current playback choice. This only updates
+            // Mixero's own selection, never the Windows default endpoint.
+            self.persist_output_device(&dev_id);
             if self.endpoint_vol_id.as_deref() == Some(dev_id.as_str()) {
+                if self.master.device_id.as_deref() != Some(dev_id.as_str()) {
+                    self.master.device_id = Some(dev_id);
+                    self.dirty_master = true;
+                }
                 return; // unchanged
             }
-            let vol: Result<IAudioEndpointVolume, _> = default.Activate(CLSCTX_ALL, None);
-            let mgr: Result<IAudioSessionManager2, _> = default.Activate(CLSCTX_ALL, None);
-            let meter: Result<IAudioMeterInformation, _> = default.Activate(CLSCTX_ALL, None);
+            let vol: Result<IAudioEndpointVolume, _> = device.Activate(CLSCTX_ALL, None);
+            let mgr: Result<IAudioSessionManager2, _> = device.Activate(CLSCTX_ALL, None);
+            let meter: Result<IAudioMeterInformation, _> = device.Activate(CLSCTX_ALL, None);
             match (vol, mgr) {
                 (Ok(vol), Ok(mgr)) => {
                     let cb = EndpointVolumeCb { tx: self.tx.clone() };
@@ -436,19 +486,12 @@ impl Engine {
                     self.endpoint_meter = meter.ok();
                     self.endpoint_vol_id = Some(dev_id.clone());
                     self.master = MasterState { volume: mv, mute, device_id: Some(dev_id.clone()) };
-                    self.default_id = Some(dev_id);
                     self.dirty_master = true;
                     self.dirty_devices = true;
-                    // Per-device memory re-application on default device change.
-                    let cfg = self.store.get();
-                    if cfg.settings.per_device_memory {
-                        for exe in self.apps.keys().cloned().collect::<Vec<_>>() {
-                            self.due.push(DueTask {
-                                at: Instant::now() + Duration::from_millis(600),
-                                kind: DueKind::ApplyMemory { exe, device: self.default_id.clone() },
-                            });
-                        }
-                    }
+                    // Per-device memory re-application on output device change.
+                    // Each app resolves its routed device (or the system
+                    // default) in process_due.
+                    self.schedule_memory_restore();
                 }
                 (Err(err), _) | (_, Err(err)) => log(&format!("device activate failed: {err}")),
             }
@@ -690,6 +733,23 @@ impl Engine {
                             peak: 0.0,
                         },
                     );
+                    // Every application follows its explicit route, or the
+                    // current playback device when it has none. New sessions
+                    // start on the Windows default until we apply this, so do
+                    // it for every new PID (not only newly seen apps).
+                    if !is_system && pid != 0 {
+                        if let Some(target) =
+                            routing.clone().or_else(|| self.output_id.clone())
+                        {
+                            if let Err(err) =
+                                policy::set_process_audio_endpoint(pid, Some(&target))
+                            {
+                                log(&format!(
+                                    "route new session pid {pid} ({exe}) failed: {err}"
+                                ));
+                            }
+                        }
+                    }
                     self.update_app_agg(&exe);
                     if is_new_app {
                         self.on_app_started(&exe, routing);
@@ -797,6 +857,7 @@ impl Engine {
             EngineMsg::SetAppMute { id, mute } => self.set_app_mute(&id, mute),
             EngineMsg::SetAppDevice { id, device_id } => self.set_app_device(&id, device_id),
             EngineMsg::SetDefaultDevice(id) => self.set_default_device(&id),
+            EngineMsg::SetOutputDevice(id) => self.set_output_device(&id),
             EngineMsg::Refresh => {
                 self.refresh_endpoints();
                 self.refresh_devices();
@@ -834,8 +895,12 @@ impl Engine {
                 }
             }
             EngineMsg::DeviceEvent => {
+                let previous_default = self.default_id.clone();
                 self.refresh_endpoints();
                 self.refresh_devices();
+                if self.default_id != previous_default {
+                    self.schedule_memory_restore();
+                }
                 self.run_device_connect_rules();
             }
             EngineMsg::MasterEndpointChanged => unsafe {
@@ -940,16 +1005,106 @@ impl Engine {
         }
     }
 
+    fn persist_output_device(&mut self, id: &str) {
+        if self.store.get().output_device_id.as_deref() != Some(id) {
+            self.store
+                .update(|cfg| cfg.output_device_id = Some(id.to_string()));
+        }
+    }
+
+    /// Clears explicit per-app routes so every app falls back to the current
+    /// playback device.
+    fn clear_app_routes(&mut self) {
+        let had_routes = !self.store.get().routing.is_empty();
+        if had_routes {
+            self.store.update(|cfg| cfg.routing.clear());
+        }
+        let mut apps_changed = false;
+        for app in self.apps.values_mut() {
+            if app.routed_device.is_some() {
+                app.routed_device = None;
+                apps_changed = true;
+            }
+        }
+        if apps_changed || had_routes {
+            self.dirty_apps = true;
+        }
+    }
+
+    /// Routes every currently running app (across all endpoints) to the
+    /// current playback device.
+    fn route_all_apps_to_current(&mut self) {
+        let Some(target) = self.output_id.clone() else { return };
+        let exes: Vec<String> = self
+            .apps
+            .keys()
+            .filter(|exe| exe.as_str() != "system")
+            .cloned()
+            .collect();
+        for exe in exes {
+            self.route_app(&exe, Some(target.clone()));
+        }
+    }
+
+    /// Re-applies per-device volume memory using each app's actual device
+    /// (its explicit route, or the current playback device when unrouted).
+    fn schedule_memory_restore(&mut self) {
+        if !self.store.get().settings.per_device_memory {
+            return;
+        }
+        for exe in self.apps.keys().cloned().collect::<Vec<_>>() {
+            self.due.push(DueTask {
+                at: Instant::now() + Duration::from_millis(600),
+                kind: DueKind::ApplyMemory { exe, device: None },
+            });
+        }
+    }
+
+    /// Selects Mixero's current playback device and routes every app to it.
+    /// This does NOT change the Windows default playback device.
+    fn set_output_device(&mut self, id: &str) {
+        log(&format!("set_output_device: id={}", id));
+        let available = self
+            .devices
+            .iter()
+            .any(|device| device.id == id && device.state == "active");
+        if !available {
+            log("set_output_device: device is not active, ignoring");
+            self.dirty_devices = true; // correct any optimistic UI choice
+            return;
+        }
+        self.store
+            .update(|cfg| cfg.output_device_id = Some(id.to_string()));
+        self.output_id = Some(id.to_string());
+        // Switching the current playback device makes every app follow it.
+        // Explicit app routes are cleared so the new current device is the
+        // single playback target until the user routes an app separately.
+        self.clear_app_routes();
+        self.route_all_apps_to_current();
+        self.endpoint_vol_id = None;
+        self.refresh_endpoints();
+        self.refresh_devices();
+        self.refresh_sessions();
+        self.dirty_devices = true;
+        self.dirty_master = true;
+    }
+
+    /// Changes the Windows default playback device. Mixero's current playback
+    /// device stays selected, so the two concepts remain independent.
     fn set_default_device(&mut self, id: &str) {
         log(&format!("set_default_device: id={}", id));
         if let Err(err) = policy::set_default_endpoint(id) {
             log(&err);
             return;
         }
-        self.endpoint_vol_id = None;
+        let previous_default = self.default_id.clone();
         self.refresh_endpoints();
         self.refresh_devices();
+        if self.default_id != previous_default {
+            self.schedule_memory_restore();
+        }
         self.refresh_sessions();
+        self.dirty_devices = true;
     }
 }
 
@@ -959,6 +1114,7 @@ impl Engine {
 
 impl Engine {
     fn set_app_device(&mut self, id: &str, device_id: Option<String>) {
+        let device_id = device_id.filter(|device| !device.is_empty());
         self.store.update(|cfg| match &device_id {
             Some(dev) => {
                 cfg.routing.insert(id.to_string(), dev.clone());
@@ -971,7 +1127,8 @@ impl Engine {
             app.routed_device = device_id.clone();
             self.dirty_apps = true;
         }
-        self.route_app(id, device_id);
+        let effective = device_id.or_else(|| self.output_id.clone());
+        self.route_app(id, effective);
     }
 
     /// Native per-application audio routing via Windows AudioPolicyConfig:
@@ -1024,10 +1181,7 @@ impl Engine {
 
     fn on_app_started(&mut self, exe: &str, routing: Option<String>) {
         self.recent.insert(exe.to_string(), now_ms());
-        let mut routed = routing;
-        if let Some(app) = self.apps.get(exe) {
-            routed = routed.or_else(|| app.routed_device.clone());
-        }
+        let routed = routing;
         self.apps.insert(
             exe.to_string(),
             AppAgg {
@@ -1052,9 +1206,6 @@ impl Engine {
             at: Instant::now() + Duration::from_millis(300),
             kind: DueKind::ApplyMemory { exe: exe.to_string(), device: None },
         });
-        if let Some(target) = routed {
-            // Only route when explicitly configured by user
-        }
     }
 
     fn on_app_stopped(&mut self, exe: &str) {
@@ -1121,7 +1272,7 @@ impl Engine {
             }
         }
         if let Some(dev) = &profile.device_id {
-            self.set_default_device(dev);
+            self.set_output_device(dev);
         }
         if let Some(mv) = profile.master_volume {
             self.set_master_volume(mv);
@@ -1442,7 +1593,7 @@ impl Engine {
         self.apps
             .get(exe)
             .and_then(|a| a.routed_device.clone())
-            .or_else(|| self.default_id.clone())
+            .or_else(|| self.output_id.clone())
     }
 }
 
@@ -1552,11 +1703,20 @@ impl Engine {
             self.dirty_devices = false;
             let devices = self.devices.clone();
             let default_id = self.default_id.clone();
+            let output_id = self.output_id.clone();
             if let Ok(mut sh) = self.shared.lock() {
                 sh.devices = devices.clone();
                 sh.default_id = default_id.clone();
+                sh.output_id = output_id.clone();
             }
-            let _ = self.app.emit("devices", json!({ "devices": devices, "default_id": default_id }));
+            let _ = self.app.emit(
+                "devices",
+                json!({
+                    "devices": devices,
+                    "default_id": default_id,
+                    "output_device_id": output_id,
+                }),
+            );
         }
         if self.dirty_master {
             self.dirty_master = false;

@@ -43,7 +43,7 @@ export function DeviceIcon({
   }
 }
 
-function DeviceRow({
+export function DeviceRow({
   device,
   selected,
   onSelect,
@@ -108,9 +108,10 @@ export function DevicePicker({
   const { t } = useI18n();
   const devices = useStore((s) => s.devices);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
   const setPage = useStore((s) => s.setPage);
 
-  const effective = value ?? defaultDeviceId;
+  const effective = value ?? outputDeviceId ?? defaultDeviceId;
   const selected = devices.find((d) => d.id === effective);
   const missing = effective != null && !selected;
 

@@ -64,8 +64,8 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       boxShadow: {
-        panel: "0 1px 2px rgba(0,0,0,0.4), 0 8px 32px rgba(0,0,0,0.35)",
-        pop: "0 4px 6px rgba(0,0,0,0.35), 0 16px 48px rgba(0,0,0,0.5)",
+        panel: "0 1px 2px rgba(0,0,0,0.2), 0 4px 14px rgba(0,0,0,0.16)",
+        pop: "0 2px 4px rgba(0,0,0,0.16), 0 6px 16px rgba(0,0,0,0.18)",
       },
       keyframes: {
         "fade-in": {

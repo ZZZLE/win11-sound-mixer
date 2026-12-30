@@ -270,11 +270,13 @@ function OutputDeviceCard() {
   const { t } = useI18n();
   const devices = useStore((s) => s.devices);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
-  const setDefaultDevice = useStore((s) => s.setDefaultDevice);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
+  const setOutputDevice = useStore((s) => s.setOutputDevice);
   const refresh = useStore((s) => s.refresh);
+  const currentDeviceId = outputDeviceId ?? defaultDeviceId;
 
   const device =
-    devices.find((d) => d.id === defaultDeviceId) ??
+    devices.find((d) => d.id === currentDeviceId) ??
     devices.find((d) => d.state === "active");
 
   if (!device) {
@@ -297,9 +299,9 @@ function OutputDeviceCard() {
 
   return (
     <DevicePicker
-      value={defaultDeviceId}
+      value={currentDeviceId}
       onSelect={(id) => {
-        if (id) setDefaultDevice(id);
+        if (id) setOutputDevice(id);
       }}
       align="start"
       header={{
@@ -334,11 +336,13 @@ function MasterSection() {
   const toggleMasterMute = useStore((s) => s.toggleMasterMute);
   const safety = useStore((s) => s.safety);
   const defaultDeviceId = useStore((s) => s.defaultDeviceId);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
   const nightActive = useStore((s) => s.nightActive);
   const masterPeak = useStore((s) => s.levels["__master"] ?? 0);
+  const masterDeviceId = outputDeviceId ?? defaultDeviceId;
 
   const limit = Math.min(
-    defaultDeviceId ? (safety.device_limits[defaultDeviceId] ?? 100) : 100,
+    masterDeviceId ? (safety.device_limits[masterDeviceId] ?? 100) : 100,
     100,
   );
   const cap = nightActive ? Math.min(limit, safety.night.max_volume) : limit;

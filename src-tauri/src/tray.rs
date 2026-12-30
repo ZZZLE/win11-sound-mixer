@@ -52,6 +52,7 @@ pub fn toggle_tray_popup(app: &AppHandle, cursor: PhysicalPosition<f64>) {
     position_popup(&window, cursor);
     let _ = window.show();
     let _ = window.set_focus();
+    crate::apply_window_chrome(&window);
 }
 
 /// Positions a popup window just above the given physical cursor position,
@@ -82,6 +83,9 @@ pub fn show_quick(app: &AppHandle) {
         crate::engine::log("show_quick: window 'quick' not found");
         return;
     };
+    if let Some(popup) = app.get_webview_window("device-popup") {
+        let _ = popup.hide();
+    }
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
         return;
@@ -110,4 +114,5 @@ pub fn show_quick(app: &AppHandle) {
     let _ = window.set_always_on_top(true);
     let _ = window.set_focus();
     let _ = window.request_user_attention(None);
+    crate::apply_window_chrome(&window);
 }

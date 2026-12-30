@@ -163,9 +163,9 @@ function QuickSwitchDialog({
 export function QuickSwitchButton() {
   const { t, tf } = useI18n();
   const devices = useStore((s) => s.devices);
-  const defaultDeviceId = useStore((s) => s.defaultDeviceId);
+  const outputDeviceId = useStore((s) => s.outputDeviceId);
   const quickSwitch = useStore((s) => s.quickSwitch);
-  const setDefaultDevice = useStore((s) => s.setDefaultDevice);
+  const setOutputDevice = useStore((s) => s.setOutputDevice);
   const [open, setOpen] = useState(false);
 
   const deviceName = (id: string | null | undefined) => {
@@ -180,9 +180,9 @@ export function QuickSwitchButton() {
   const pairReady = hasPair && isActive(quickSwitch.device_a) && isActive(quickSwitch.device_b);
   const targetId = !pairReady
     ? null
-    : defaultDeviceId === quickSwitch.device_a
+    : outputDeviceId === quickSwitch.device_a
       ? quickSwitch.device_b
-      : defaultDeviceId === quickSwitch.device_b
+      : outputDeviceId === quickSwitch.device_b
         ? quickSwitch.device_a
         : quickSwitch.device_a;
 
@@ -191,7 +191,7 @@ export function QuickSwitchButton() {
       setOpen(true);
       return;
     }
-    setDefaultDevice(targetId);
+    setOutputDevice(targetId);
   };
 
   const handleContextMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {

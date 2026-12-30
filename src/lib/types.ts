@@ -123,6 +123,7 @@ export interface ExcludedAppInfo {
 export interface AppState {
   devices: DeviceInfo[];
   default_device_id: string | null;
+  output_device_id: string | null;
   apps: AppInfo[];
   master: MasterState;
   settings: Settings;

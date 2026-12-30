@@ -1,5 +1,6 @@
 import { useI18n } from "@/lib/useI18n";
 import { useEffect } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { useStore, type Page } from "@/lib/store";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { TitleBar } from "@/components/TitleBar";
@@ -42,11 +43,28 @@ export function App() {
     void init();
   }, [init]);
 
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<{ page: Page }>("navigate-page", (event) => {
+      if (event.payload?.page) {
+        useStore.getState().setPage(event.payload.page);
+      }
+    }).then((un) => {
+      if (disposed) un();
+      else unlisten = un;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
   const Page = PAGES[page] ?? MixerPage;
 
   return (
     <TooltipProvider delayDuration={250}>
-      <div className="flex h-full flex-col overflow-hidden bg-background text-foreground">
+      <div className="flex h-full flex-col overflow-hidden bg-background text-foreground ring-1 ring-inset ring-black/[0.08] dark:ring-white/[0.08]">
         <TitleBar />
         <div className="flex min-h-0 flex-1">
           <Sidebar />
