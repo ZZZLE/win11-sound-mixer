@@ -127,7 +127,7 @@ const dict: Record<Language, Record<string, string>> = {
     "System": "跟随系统",
     "Language": "界面语言",
     "Choose the display language.": "选择界面显示语言。",
-    "Launch at startup": "开机启动",
+    "Launch at startup": "开机静默启动",
     "Start Mixero quietly with Windows.": "随 Windows 静默启动 Mixero。",
     "Per-device memory": "按设备记忆音量",
     "Remember each app's volume for every output device.": "为每个输出设备分别记住各应用的音量。",

@@ -156,6 +156,7 @@ pub(crate) fn update_window_region(_window: &tauri::Window) {}
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
     let installer_mode = args.iter().any(|arg| arg == "--installer");
+    let silent_startup = args.iter().any(|arg| arg == "--silent");
     let inner_setup = args
         .iter()
         .position(|arg| arg == "--inner")
@@ -177,7 +178,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            Some(vec!["--silent"]),
         ))
         .setup(move |app| {
             // Apply the frameless window styling (rounded corners without the
@@ -354,10 +355,14 @@ pub fn run() {
 
             // The main window starts hidden so installer mode can reuse the
             // same window without flashing the normal mixer UI.
-            if let Some(main) = app.get_webview_window("main") {
-                let _ = main.show();
-                let _ = main.set_focus();
-                apply_window_chrome(&main);
+            // Silent autostart launches keep it hidden and only show the tray
+            // icon; opening Mixero manually still shows the main window.
+            if !silent_startup {
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                    apply_window_chrome(&main);
+                }
             }
 
             Ok(())
